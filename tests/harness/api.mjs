@@ -563,7 +563,7 @@ export async function runApi() {
         expectStatus(await rf('/api/ws/real/finance', { cookie: c }), 200, '권한을 주면 바로 재정');
         expectStatus(await put(`/api/remote/accounts/${acc.id}`, { areas: ['finance'] }), 200, '재정만 남기기');
         const fo = expectStatus(await rf('/api/ws/real', { cookie: c }), 200, '재정만 있는 계정의 첫 화면');
-        eq(['church' in fo, fo.weeks.length], [true, 0], '예배 준비 권한이 없으면 교회 이름만 (예배 목록은 주지 않음)');
+        eq(['church' in fo, fo.weeks.length, fo.wc.services.length, fo.settings.wcUrl], [true, 0, 0, ''], '예배 준비 권한이 없으면 교회 정보만 (예배 목록·예배송출 순서·주소는 주지 않음)');
         expectStatus(await put(`/api/remote/accounts/${acc.id}`, { password: 'church-pass-2' }), 200, '비밀번호 바꾸기');
         expectStatus(await rf('/api/ws/real', { cookie: c }), 401, '비밀번호를 바꾸면 그 로그인은 풀림');
         // 끄면 문이 닫힘
