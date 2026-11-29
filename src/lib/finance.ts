@@ -114,3 +114,15 @@ export function budgetOf(budget: Record<string, number>, type: 'income' | 'expen
   const k = budgetKey(type, fund, c);
   return Object.prototype.hasOwnProperty.call(budget, k) ? budget[k] : budget[c] || 0;
 }
+
+/** 오늘까지 최근 n달 수입(이월금 빼고) — 교회 현황 그래프용. [{month:'YYYY-MM', income}] 오래된 달부터 */
+export function recentMonthsIncome(tx: Tx[], today: string, n = 6) {
+  const out: { month: string; income: number }[] = [];
+  const [y, m] = [+today.slice(0, 4), +today.slice(5, 7)];
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(y, m - 1 - i, 1), key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    out.push({ month: key, income: sum(tx.filter((t) => t.type === 'income' && !isCarry(t.category) && t.date.startsWith(key))) });
+  }
+  return out;
+}
+

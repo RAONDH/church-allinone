@@ -8,6 +8,7 @@ import { CareCard } from './People';
 import BulletinEditor from './BulletinEditor';
 import BulletinStyle from './BulletinStyle';
 import { fmtDate, nextStep, prepSteps, splitWeeks, type Step } from '../lib/week';
+import ChurchStats from './ChurchStats';
 
 export function StepList({ steps, onGo }: { steps: Step[]; onGo?: (s: Step) => void }) {
   const icon = { done: '✓', todo: '○', warn: '!', info: '–', unknown: '?' } as const;
@@ -166,6 +167,7 @@ export default function Home() {
       )}
 
       <CareCard />
+      <ChurchStats />
 
       {thisWeek.length > 1 && (
         <div className="card">

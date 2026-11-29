@@ -601,3 +601,26 @@ a.btn.primary-link { background: var(--accent); color: #fff; border-color: var(-
   .side.open .side-nav { display: flex; }
 }
 @media print { .side, .top { display: none !important; } .shell { display: block; } }
+
+/* 연속 결석 단계: 주의(노랑) → 연락(주황) → 심방(빨강) */
+.abs-chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.abs-watch { background: #fff4c2; color: #7a5b00; }
+.abs-call { background: #ffe0c2; color: #8a3d00; }
+.abs-visit { background: #d93a3a; color: #fff; }
+.abs-legend { display: flex; gap: 6px; margin-bottom: 8px; }
+.abs-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line, #eee); }
+.abs-list li.done { opacity: .6; }
+
+/* 교회 현황 (이번 주 준비함) */
+.church-stats .stat-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 8px 0 12px; }
+.stat-tile { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line, #e3e3e3); border-radius: 10px; border-top: 3px solid var(--accent, #2f6fde); cursor: pointer; }
+.stat-tile.warn { border-top-color: #d93a3a; }
+.stat-tile.muted { cursor: default; justify-content: center; }
+.stat-tile b { font-size: 26px; line-height: 1.2; }
+.stat-tile b small { font-size: 13px; font-weight: 500; margin-left: 2px; }
+.stat-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.stat-bars { display: flex; align-items: flex-end; gap: 6px; height: 120px; padding-top: 16px; }
+.stat-bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 0; }
+.stat-bar-fill { width: 100%; max-width: 34px; min-height: 2px; background: var(--accent, #2f6fde); border-radius: 4px 4px 0 0; opacity: .85; }
+.stat-bar-val { font-size: 11px; color: var(--muted, #777); white-space: nowrap; }
+.stat-bar-key { font-size: 11px; color: var(--muted, #777); margin-top: 3px; white-space: nowrap; }

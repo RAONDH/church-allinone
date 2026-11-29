@@ -86,6 +86,47 @@ export function absentees(p: People, today: string, n = 3) {
   return p.members.filter((m) => m.status === 'active' && !came.has(m.id) && (!m.registeredAt || m.registeredAt <= dates[0]));
 }
 
+/**
+ * 연속 결석 단계: 출석을 기록한 최근 주부터 거꾸로 세어 몇 주째 안 오셨는지.
+ * 2주 '주의' → 3주 '연락' → 4주 이상 '심방'. 결석이 길어지는 분을 색으로 알려 바로 연락·심방하게 한다.
+ * 결석이 시작된 뒤에 연락·심방 기록(예정 말고 다녀온 것)이 있으면 contacted 에 그 날짜를 준다.
+ * 재적 성도만, 결석 기간 중에 등록한 분은 그 앞 주를 세지 않는다.
+ */
+export type AbsenceLevel = 'watch' | 'call' | 'visit';
+export const ABSENCE_LABEL: Record<AbsenceLevel, string> = { watch: '주의', call: '연락', visit: '심방' };
+export interface Absence { m: Member; weeks: number; level: AbsenceLevel; since: string; contacted: string }
+export function absenceSteps(p: People & { visits?: Visit[] }, today: string): Absence[] {
+  const weeks = recordedWeeks(p, today);
+  if (weeks.length < 2) return [];
+  const came = weeks.map((ds) => new Set(ds.flatMap((d) => p.attendance[d] || [])));
+  const last = lastVisitMap(p.visits || []);
+  const out: Absence[] = [];
+  for (const m of p.members) {
+    if (m.status !== 'active') continue;
+    let n = 0, since = '';
+    for (let i = weeks.length - 1; i >= 0; i--) {
+      const first = weeks[i][0];
+      if (came[i].has(m.id) || (m.registeredAt && m.registeredAt > weeks[i][weeks[i].length - 1])) break;
+      n++; since = first;
+    }
+    if (n < 2) continue;
+    const level: AbsenceLevel = n >= 4 ? 'visit' : n === 3 ? 'call' : 'watch';
+    const contacted = last[m.id] && last[m.id] >= since ? last[m.id] : '';
+    out.push({ m, weeks: n, level, since, contacted });
+  }
+  return out.sort((a, b) => b.weeks - a.weeks || a.m.name.localeCompare(b.m.name, 'ko'));
+}
+
+/** 최근 n주 출석 인원 (주마다 그 주 어느 예배든 온 분을 한 번씩 셈). 교회 현황 그래프용 */
+export function weeklyAttendance(p: People, today: string, n = 10) {
+  return recordedWeeks(p, today).slice(-n).map((ds) => ({ date: ds[ds.length - 1], count: new Set(ds.flatMap((d) => p.attendance[d] || [])).size }));
+}
+/** 가족(세대) 수: 가족으로 묶은 분은 한 세대, 혼자인 분도 한 세대 (지금 교회 식구만) */
+export function householdCount(members: Member[]) {
+  const cur = members.filter(isCurrent);
+  return new Set(cur.map((m) => m.familyId || `solo:${m.id}`)).size;
+}
+
 export function familyOf(members: Member[], m: Member) {
   return m.familyId ? members.filter((x) => x.familyId === m.familyId && x.id !== m.id) : [];
 }

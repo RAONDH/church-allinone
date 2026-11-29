@@ -4,7 +4,7 @@ import { useApp } from '../App';
 import { useGuardedClose } from '../lib/guard';
 import { api } from '../lib/api';
 import type { Admin as AdminData, Member, People as PeopleData, Tx, Visit } from '../lib/types';
-import { absentees, attendanceWeeks, ageOf, HIST_LABEL, memberHistory, type HistKind, upcomingBirthdays, BAPTISMS, dueVisits, isCurrent, RELATIONS, ROLES, familyOf, lastSunday, lastVisitMap, nextBirthday, parsePaste, STATUS_LABEL, VISIT_KINDS } from '../lib/people';
+import { absenceSteps, ABSENCE_LABEL, type Absence, attendanceWeeks, ageOf, HIST_LABEL, memberHistory, type HistKind, upcomingBirthdays, BAPTISMS, dueVisits, isCurrent, RELATIONS, ROLES, familyOf, lastSunday, lastVisitMap, nextBirthday, parsePaste, STATUS_LABEL, VISIT_KINDS } from '../lib/people';
 import { fmtDate, ymd } from '../lib/week';
 import { WeekEvents } from './Admin';
 import { WeekServe } from './ServeTab';
@@ -391,6 +391,46 @@ function VisitDialog({ data, visit, preset, onClose, reload }: { data: PeopleDat
   );
 }
 
+// ── 연속 결석 · 단계별 조치 (주의 2주 → 연락 3주 → 심방 4주) ──
+export const AbsenceChip = ({ a }: { a: Absence }) => <span className={`abs-chip abs-${a.level}`} title={`${a.since}부터 ${a.weeks}주째 결석`}>{ABSENCE_LABEL[a.level]} {a.weeks}주</span>;
+function AbsenceCard({ data, reload }: { data: PeopleData; reload: () => Promise<void> }) {
+  const { base } = useApp();
+  const today = ymd(new Date());
+  const list = absenceSteps(data, today);
+  const [visitFor, setVisitFor] = useState<string | null>(null);
+  const [msg, setMsg] = useState('');
+  // 연락했어요: 오늘 날짜로 '전화' 기록을 남긴다 (기록 모아보기·심방 목록에도 보임)
+  const contacted = async (a: Absence) => {
+    setMsg('');
+    try { await api(`${base}/visits`, { method: 'POST', body: { memberIds: [a.m.id], date: today, kind: '전화', planned: false, note: `연속 결석 ${a.weeks}주 연락` } }); await reload(); setMsg(`${a.m.name} 님께 연락한 것을 기록했습니다.`); }
+    catch (e: any) { setMsg(e.message); }
+  };
+  return (
+    <div className="card absence-card">
+      <h3>연속 결석 · 단계별 조치</h3>
+      <div className="abs-legend small"><span className="abs-chip abs-watch">주의 2주</span><span className="abs-chip abs-call">연락 3주</span><span className="abs-chip abs-visit">심방 4주</span></div>
+      {attendanceWeeks(data, today) < 2 ? <p className="muted small">출석을 2주 이상 기록하면 결석이 이어지는 분을 알려 드립니다.</p>
+        : !list.length ? <p className="muted small">2주 넘게 결석하신 분이 없습니다.</p> : (
+          <ul className="plain abs-list">
+            {list.map((a) => (
+              <li key={a.m.id} className={a.contacted ? 'done' : ''}>
+                <span><b>{a.m.name}</b>{a.m.group && <span className="muted small"> · {a.m.group}</span>} <AbsenceChip a={a} /></span>
+                {a.contacted ? <span className="muted small">연락함 {fmtDate(a.contacted)}</span> : (
+                  <span className="row">
+                    {a.level !== 'watch' && <button className="small" onClick={() => contacted(a)}>연락했어요</button>}
+                    {a.level === 'visit' && <button className="small primary" onClick={() => setVisitFor(a.m.id)}>심방 잡기</button>}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      {msg && <p className="ok-text small">{msg}</p>}
+      {visitFor && <VisitDialog data={data} visit={null} preset={[visitFor]} onClose={() => setVisitFor(null)} reload={reload} />}
+    </div>
+  );
+}
+
 // ── 출석 ─────────────────────────────────────────
 function Attendance({ data, reload }: { data: PeopleData; reload: () => Promise<void> }) {
   const { base } = useApp();
@@ -432,7 +472,6 @@ function Attendance({ data, reload }: { data: PeopleData; reload: () => Promise<
     setDate(d);
   };
   const recent = Object.keys(data.attendance).sort().slice(-8);
-  const absent = absentees(data, today, 3);
   if (!data.members.length) return <p className="alert info">성도 명부에 성도를 먼저 넣어 주세요.</p>;
   return (
     <div className="grid2 wide-left">
@@ -459,11 +498,7 @@ function Attendance({ data, reload }: { data: PeopleData; reload: () => Promise<
         </div>
       </div>
       <div className="col">
-        <div className="card">
-          <h3>3주 연속 결석</h3>
-          {attendanceWeeks(data, today) < 3 ? <p className="muted small">출석을 3주 이상 기록하면 알려 드립니다.</p>
-            : absent.length ? <p className="small">{absent.map((m) => m.name).join(', ')}</p> : <p className="muted small">없습니다.</p>}
-        </div>
+        <AbsenceCard data={data} reload={reload} />
         <div className="card">
           <h3>최근 출석</h3>
           {recent.length ? (
@@ -494,7 +529,7 @@ export function CareCard() {
   }
   const births = upcomingBirthdays(data.members, today, 7);
   const due = dueVisits(data.visits, today, 7);
-  const absent = absentees(data, today, 3);
+  const steps = absenceSteps(data, today).filter((a) => !a.contacted);
   return (
     <div className="card care">
       <div className="row between"><h3>이번 주 돌볼 분</h3><button className="small" onClick={() => nav('/people')}>성도 명부</button></div>
@@ -511,8 +546,10 @@ export function CareCard() {
         <WeekEvents />
         <WeekServe members={data.members} />
         <div>
-          <div className="muted small">📋 3주 연속 결석</div>
-          {absent.length ? <div>{absent.map((m) => m.name).join(', ')}</div> : <div className="muted small">{attendanceWeeks(data, today) < 3 ? '출석 기록 3주부터' : '없습니다'}</div>}
+          <div className="muted small">📋 연속 결석 (주의 2주·연락 3주·심방 4주)</div>
+          {steps.length ? steps.slice(0, 8).map((a) => <div key={a.m.id}><b>{a.m.name}</b> <AbsenceChip a={a} /></div>) : <div className="muted small">{attendanceWeeks(data, today) < 2 ? '출석 기록 2주부터' : '없습니다'}</div>}
+          {steps.length > 8 && <div className="muted small">외 {steps.length - 8}분</div>}
+          {steps.length > 0 && <button className="link small" onClick={() => nav('/people/attendance')}>출석 화면에서 연락·심방</button>}
         </div>
       </div>
     </div>

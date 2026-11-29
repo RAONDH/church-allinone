@@ -287,6 +287,27 @@ export async function runUi() {
         } finally { await hub.del(`/api/ws/sample/members/${a.id}`); await hub.del(`/api/ws/sample/members/${b.id}`); }
         noErrors('동명이인 고르기');
       }],
+      ['교회 현황·연속 결석(예제): 준비함에 재적·출석·결석 단계·헌금 현황과 그래프가 보이고, 출석 화면에서 오래 결석한 분을 심방 단계로 알려 [연락했어요]로 기록한다', async () => {
+        const m = (await hub.post('/api/ws/sample/members', { name: '결석시험성도' })).data.member;
+        try {
+          await go('/?ws=sample');
+          await waitText('교회 현황');
+          const t = await page.evaluate(() => document.querySelector('.church-stats')?.innerText || '');
+          for (const w of ['재적 성도', '지난 출석', '연속 결석', '헌금']) has(t, w, `교회 현황에 ${w}`);
+          ok(await page.$('.church-stats .stat-bar'), '출석·헌금 그래프 막대');
+          await go('/people/attendance?ws=sample');
+          await waitText('연속 결석 · 단계별 조치');
+          const row = await page.waitForFunction(() => [...document.querySelectorAll('.abs-list li')].find((li) => li.innerText.includes('결석시험성도')), { timeout: 8000 }).catch(() => null);
+          ok(row, '출석 기록이 한 번도 없는 새 성도가 연속 결석 목록에 나와야 함');
+          has(await page.evaluate(() => [...document.querySelectorAll('.abs-list li')].find((li) => li.innerText.includes('결석시험성도'))?.innerText || ''), '심방', '4주 넘으면 심방 단계');
+          await page.evaluate(() => [...document.querySelectorAll('.abs-list li')].find((li) => li.innerText.includes('결석시험성도'))?.querySelector('button')?.click());
+          await waitText('결석시험성도 님께 연락한 것을 기록했습니다');
+          const v = (await hub.get('/api/ws/sample/people')).data.visits.find((x) => x.memberIds.includes(m.id));
+          eq([v?.kind, v?.planned], ['전화', false], '연락 기록(전화)');
+          has(await page.evaluate(() => [...document.querySelectorAll('.abs-list li')].find((li) => li.innerText.includes('결석시험성도'))?.innerText || ''), '연락함', '연락한 뒤 표시');
+        } finally { await hub.del(`/api/ws/sample/members/${m.id}`); }
+        noErrors('교회 현황·연속 결석');
+      }],
       ['행정(예제): 일정 추가 창으로 넣으면 달력에 보인다', async () => {
         await go('/admin?ws=sample');
         await clickText('일정 추가');

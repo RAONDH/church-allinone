@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { normDate, cleanMember, membersCsv } from '../server/people.mjs';
 // @ts-ignore
 import { samplePeopleSeed } from '../server/sample.mjs';
-import { nextBirthday, upcomingBirthdays, dueVisits, absentees, attendanceWeeks, parsePaste, lastSunday, ageOf } from '../src/lib/people';
+import { nextBirthday, upcomingBirthdays, dueVisits, absentees, absenceSteps, weeklyAttendance, householdCount, attendanceWeeks, parsePaste, lastSunday, ageOf } from '../src/lib/people';
 import type { Member, People } from '../src/lib/types';
 import { lunarToSolar } from '../src/lib/lunar';
 // @ts-ignore 서버 모듈은 JS
@@ -98,3 +98,29 @@ describe('성도 명부', () => {
     expect(lastSunday('2026-11-15')).toBe('2026-11-15');
   });
 });
+
+describe('연속 결석 단계별 조치', () => {
+  it('최근 주부터 거꾸로 세어 2주 주의·3주 연락·4주 이상 심방으로 나누고, 결석이 시작된 뒤 연락한 분은 표시한다', () => {
+    const ms = [M({ id: 'a', name: '가' }), M({ id: 'b', name: '나' }), M({ id: 'c', name: '다' }), M({ id: 'd', name: '라' }), M({ id: 'e', name: '마', status: 'moved' }), M({ id: 'f', name: '바', registeredAt: '2026-11-10' })];
+    const attendance = { '2026-10-18': ['a', 'b', 'c', 'd'], '2026-10-25': ['a', 'b', 'c'], '2026-11-01': ['a', 'b'], '2026-11-08': ['a'], '2026-11-15': [] as string[] };
+    const visits = [{ id: 'v', memberIds: ['c'], date: '2026-11-03', kind: '전화', planned: false, note: '', createdAt: 0, updatedAt: 0 }];
+    const r = absenceSteps({ members: ms, visits, attendance } as any, '2026-11-15');
+    expect(r.map((x) => [x.m.name, x.weeks, x.level])).toEqual([['라', 4, 'visit'], ['다', 3, 'call'], ['나', 2, 'watch']]);
+    expect(r.find((x) => x.m.id === 'c')!.contacted).toBe('2026-11-03');   // 결석이 시작된 11/01 뒤에 전화함
+    expect(r.find((x) => x.m.id === 'd')!.contacted).toBe('');
+    // 가는 지난주에 왔으니 1주(목록에 없음), 이명한 분·최근 등록한 분(1주만 셈)은 빠진다
+  });
+  it('출석 기록이 2주가 안 되면 알리지 않는다', () => {
+    expect(absenceSteps({ members: [M({ id: 'a' })], visits: [], attendance: { '2026-11-15': [] } } as any, '2026-11-15')).toEqual([]);
+  });
+});
+
+describe('교회 현황 숫자', () => {
+  it('주마다 출석 인원(한 주에 두 번 와도 한 번), 세대 수(가족은 한 세대, 이명·별세 제외)', () => {
+    const att = { '2026-11-08': ['a', 'b'], '2026-11-11': ['a', 'c'], '2026-11-15': ['b'] };
+    expect(weeklyAttendance({ members: [], visits: [], attendance: att } as any, '2026-11-15')).toEqual([{ date: '2026-11-11', count: 3 }, { date: '2026-11-15', count: 1 }]);
+    const ms = [M({ id: 'a', familyId: 'f1' }), M({ id: 'b', familyId: 'f1' }), M({ id: 'c' }), M({ id: 'd', status: 'moved' })];
+    expect(householdCount(ms)).toBe(2);
+  });
+});
+

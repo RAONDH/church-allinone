@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 // @ts-ignore 서버 모듈은 JS
 import { importLedger, emptyFinance, cleanTx, financeCsv, matchMember } from '../server/finance.mjs';
-import { balances, budgetKey, budgetOf, donors, isReceiptCat, donorMonths, monthly, parseWon, totals } from '../src/lib/finance';
+import { balances, budgetKey, budgetOf, donors, isReceiptCat, recentMonthsIncome, donorMonths, monthly, parseWon, totals } from '../src/lib/finance';
 import type { Member, Tx } from '../src/lib/types';
 
 const M = (id: string, name: string): Member => ({ id, name, gender: '', birth: '', lunar: false, phone: '', address: '주소' + id, role: '', group: '', baptism: '', registeredAt: '', status: 'active', familyId: '', relation: '', memo: '', createdAt: 0, updatedAt: 0 });
@@ -108,6 +108,13 @@ describe('이월금과 잔액', () => {
     expect(balances(tx, '2025-12-31').일반재정).toBe(1000000);    // 지난해 말 잔액
     expect(balances(tx, '2026-01-31').일반재정).toBe(1050000);    // 예전에는 2,050,000 (지난해 잔액 + 이월금)
     expect(balances(tx, '2026-01-31').특별재정).toBe(7);          // 이월금이 없는 재정은 그대로 누적
+  });
+});
+
+describe('교회 현황: 최근 몇 달 수입', () => {
+  it('오늘까지 최근 n달 수입을 오래된 달부터, 이월금과 지출은 빼고 (해가 바뀌어도)', () => {
+    const tx = [T({ date: '2025-12-07', amount: 30 }), T({ date: '2026-01-04', amount: 50 }), T({ category: '일반이월금', date: '2026-01-01', amount: 9999 }), T({ type: 'expense', category: '교제비', date: '2026-01-05', amount: 7 })];
+    expect(recentMonthsIncome(tx, '2026-01-20', 3)).toEqual([{ month: '2025-11', income: 0 }, { month: '2025-12', income: 30 }, { month: '2026-01', income: 50 }]);
   });
 });
 
