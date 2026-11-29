@@ -115,7 +115,8 @@ export function RemoteCard() {
               <p className="small">휴대폰 브라우저에 이 주소를 넣으세요:</p>
               {lan.length ? lan.map((a) => <p key={a.url} className="remote-url"><code>{a.url}</code></p>) : <p className="warn-text small">와이파이·랜 주소를 찾지 못했습니다. 이 컴퓨터가 교회 와이파이에 연결되어 있는지 확인해 주세요.</p>}
               {ts.length > 0 && <p className="small muted">교회 밖(Tailscale): {ts.map((a) => <code key={a.url}>{a.url}</code>)}</p>}
-              <p className="muted small">처음 켤 때 컴퓨터가 ‘들어오는 연결을 허용할까요?’라고 물으면 허용해 주세요(윈도우는 ‘개인 네트워크’만 체크). 공용 와이파이(카페 등)에서는 켜지 마세요.</p>
+              <p className="muted small">처음 켤 때 컴퓨터가 ‘들어오는 연결을 허용할까요?’라고 물으면 허용해 주세요(윈도우는 ‘개인 네트워크’만 체크).</p>
+              <p className="alert warn small">⚠️ 교회 와이파이 안의 연결은 암호화되지 않습니다. <b>비밀번호가 걸린 교회 와이파이</b>에서만 켜고, 비밀번호 없는 와이파이·카페 같은 공용 와이파이에서는 켜지 마세요. 교회 밖에서는 연결이 암호화되는 Tailscale 주소로만 들어오세요.</p>
             </>
           ) : <p className="warn-text small">{v.port}번 문을 열지 못했습니다. 다른 프로그램이 쓰고 있을 수 있습니다.</p>}
         </div>

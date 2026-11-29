@@ -339,7 +339,8 @@ async function api(req, res, url) {
 
   if (sub === '/' && req.method === 'GET') {
     const wc = await wcTry(async () => { const st = await sp.wc().state(); return { services: st.services.map((x) => ({ id: x.id, name: x.name, date: x.date, count: x.itemIds.length })), currentServiceId: st.currentServiceId }; });
-    return send(res, 200, { church: db.church, weeks: Object.values(db.weeks).map(pub), settings: { wcUrl: sp.wc().base }, wc, sample: r[1] === 'sample' });
+    // 휴대폰 계정에 '예배 준비' 권한이 없으면 교회 이름만 (예배 목록·설교 정보는 주지 않음)
+    return send(res, 200, { church: db.church, weeks: req.remote && !req.remote.areas.includes('week') ? [] : Object.values(db.weeks).map(pub), settings: { wcUrl: sp.wc().base }, wc, sample: r[1] === 'sample' });
   }
   if (sub === '/church' && req.method === 'PUT') {
     const b = await body(req);

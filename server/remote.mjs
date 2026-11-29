@@ -2,7 +2,9 @@
 // - 교회 PC(이 컴퓨터, localhost)는 지금처럼 모든 기능을 쓴다.
 // - 다른 기기는 따로 연 문(기본 5192번)으로만 들어오고, 목사님이 PC에서 만든 '사람별 계정'으로 로그인해야 한다.
 // - 계정마다 쓸 수 있는 곳(예배 준비·성도·재정·행정)을 정한다. 설정·백업·업데이트·AI 키·프로그램 켜기·잠금은 교회 PC에서만.
-// - 비밀번호는 원문을 저장하지 않고 섞은 값(scrypt)만, 로그인 쪽지는 메모리에만 둔다(프로그램을 다시 켜면 다시 로그인).
+// - 비밀번호는 원문을 저장하지 않고 섞은 값(scrypt)만, 로그인 쪽지는 메모리에만 두고 로그인한 기기 주소에 묶는다(프로그램을 다시 켜면 다시 로그인).
+// - 와이파이 안의 연결은 암호화(https)하지 않는다: 휴대폰마다 '안전하지 않음' 경고가 떠 쓰기 어려워서. 그래서 비밀번호가 걸린 교회 와이파이에서만 켜게 안내하고,
+//   교회 밖은 연결 자체가 암호화되는 Tailscale 로만 들어오게 한다.
 import crypto from 'node:crypto';
 import os from 'node:os';
 import { areaOf } from './lock.mjs';
@@ -96,7 +98,7 @@ export function makeRemote({ store }) {
       }
       fails.delete(ip);
       const t = crypto.randomBytes(24).toString('hex');
-      sessions.set(t, { id: a.id, at: Date.now() });
+      sessions.set(t, { id: a.id, at: Date.now(), ip });   // 로그인한 기기 주소에 묶는다 (쪽지를 훔쳐 다른 기기에서 쓰지 못하게)
       a.lastLoginAt = Date.now();
       res.setHeader('Set-Cookie', `${REMOTE_COOKIE}=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.round(IDLE_MS / 1000)}`);
       return pub(a);
@@ -107,6 +109,7 @@ export function makeRemote({ store }) {
       const t = tokenOf(req), s = t && sessions.get(t);
       if (!s) return null;
       if (Date.now() - s.at > IDLE_MS || !Object.prototype.hasOwnProperty.call(accounts(), s.id)) { sessions.delete(t); return null; }
+      if (s.ip !== (req.socket?.remoteAddress || '')) return null;   // 다른 기기(주소)에서 온 같은 쪽지는 받지 않음
       s.at = Date.now();
       return accounts()[s.id];
     },
