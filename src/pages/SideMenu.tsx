@@ -5,6 +5,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import type { Ws } from '../lib/types';
+import { canOpen, type RemoteAccount } from './Remote';
 import { ymd } from '../lib/week';
 
 const I = (d: ReactNode) => (
@@ -71,7 +72,7 @@ export function useBigText() {
   return [big, setBig] as const;
 }
 
-export function SideMenu({ church, ws, setWs }: { church: string; ws: Ws; setWs: (w: Ws) => void }) {
+export function SideMenu({ church, ws, setWs, remote = null }: { church: string; ws: Ws; setWs: (w: Ws) => void; remote?: RemoteAccount | null }) {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);   // 좁은 화면에서 펼침
   const [big, setBig] = useBigText();
@@ -83,7 +84,7 @@ export function SideMenu({ church, ws, setWs }: { church: string; ws: Ws; setWs:
         <button className="side-toggle" aria-expanded={open} aria-controls="side-menu" onClick={() => setOpen(!open)}>{ICON.menu}<span>메뉴</span></button>
       </div>
       <nav id="side-menu" className="side-nav" aria-label="주 메뉴">
-        {MENU.map((g) => (
+        {MENU.map((g) => ({ ...g, items: g.items.filter((it) => canOpen(remote, it.to)) })).filter((g) => g.items.length).map((g) => (
           <div key={g.group} className="side-group">
             <span className="side-group-name">{g.group}</span>
             {g.items.map((it) => {
@@ -93,10 +94,10 @@ export function SideMenu({ church, ws, setWs }: { church: string; ws: Ws; setWs:
           </div>
         ))}
         <div className="side-foot">
-          <div className="ws-toggle" role="group" aria-label="자료 선택">
+          {!remote && <div className="ws-toggle" role="group" aria-label="자료 선택">
             <button className={ws === 'real' ? 'on' : ''} aria-pressed={ws === 'real'} onClick={() => setWs('real')}>우리 교회</button>
             <button className={ws === 'sample' ? 'on sample' : ''} aria-pressed={ws === 'sample'} onClick={() => setWs('sample')}>예제</button>
-          </div>
+          </div>}
           <label className="check big-toggle"><input type="checkbox" checked={big} onChange={(e) => setBig(e.target.checked)} />화면 크게 보기</label>
         </div>
       </nav>

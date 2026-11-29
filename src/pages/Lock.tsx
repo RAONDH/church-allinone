@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useApp } from '../App';
 import { api } from '../lib/api';
+import { NoAccess } from './Remote';
 
 export interface LockView { enabled: boolean; areas: string[]; idleMin: number; idleMs?: number; unlocked: boolean; resetFile: string }
 const AREAS: [string, string][] = [['people', '성도'], ['finance', '재정'], ['admin', '행정']];
@@ -32,7 +33,8 @@ export function LockProvider({ children }: { children: ReactNode }) {
 
 /** 잠긴 구역이면 잠금 화면, 아니면 내용 */
 export function LockGate({ area, children }: { area: string; children: ReactNode }) {
-  const { ws } = useApp();
+  const { ws, remote } = useApp();
+  if (remote && !remote.areas.includes(area as any)) return <NoAccess />;   // 휴대폰 계정에 이 구역 권한이 없음
   const { lv } = useLock();
   if (ws !== 'real' || !lv?.enabled || !lv.areas.includes(area) || lv.unlocked) return <>{children}</>;
   return <LockScreen area={area} />;

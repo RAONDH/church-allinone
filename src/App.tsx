@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError } from './lib/api';
 import { installDialogA11y } from './lib/a11y';
 import { SideMenu, TopLine } from './pages/SideMenu';
@@ -16,8 +16,9 @@ import { UpdateBell, UpdateDialog, useUpdate, type UpdateView } from './pages/Up
 import BackupCard from './pages/BackupCard';
 import AiCard from './pages/AiCard';
 import { LockButton, LockGate, LockProvider, LockSettings } from './pages/Lock';
+import { NoAccess, RemoteCard, RemoteLogin, remoteLogout, useRemoteMe, type RemoteAccount } from './pages/Remote';
 
-interface Ctx { ws: Ws; setWs: (w: Ws) => void; ov: Overview | null; reload: () => Promise<void>; base: string; loadError: string; upd: UpdateView | null; setUpd: (v: UpdateView) => void; reloadUpd: (force?: boolean) => Promise<UpdateView | null> }
+interface Ctx { remote: RemoteAccount | null; ws: Ws; setWs: (w: Ws) => void; ov: Overview | null; reload: () => Promise<void>; base: string; loadError: string; upd: UpdateView | null; setUpd: (v: UpdateView) => void; reloadUpd: (force?: boolean) => Promise<UpdateView | null> }
 const C = createContext<Ctx>(null as any);
 export const useApp = () => useContext(C);
 
@@ -29,7 +30,16 @@ const readWs = (): Ws => {
 };
 
 export default function App() {
-  const [ws, setWsState] = useState<Ws>(readWs);
+  // 교회 와이파이로 들어온 기기면 먼저 로그인 (교회 PC는 그대로)
+  const { me, setMe } = useRemoteMe();
+  if (!me) return <p className="muted" style={{ padding: 24 }}>불러오는 중…</p>;
+  if (me.remote && !me.account) return <RemoteLogin onDone={setMe} />;
+  return <AppMain remote={me.remote ? me.account || null : null} />;
+}
+
+function AppMain({ remote }: { remote: RemoteAccount | null }) {
+  const [wsState, setWsState] = useState<Ws>(readWs);
+  const ws: Ws = remote ? 'real' : wsState;   // 휴대폰에서는 실제 교회 자료만
   const { pathname } = useLocation();
   const [ovState, setOv] = useState<(Overview & { ws: Ws }) | null>(null);
   const ov = ovState?.ws === ws ? ovState : null;   // 작업 공간을 바꾸는 순간 이전 자료가 잠깐 보이지 않게
@@ -44,11 +54,14 @@ export default function App() {
   }, [base]);
   const recovered = useCallback(() => { setBroken(false); reload(); }, [reload]);
   useEffect(() => { reload(); }, [reload]);
-  const setWs = (w: Ws) => { try { localStorage.setItem('ws', w); } catch { /* 저장 안 돼도 동작 */ } setWsState(w); };
-  const update = useUpdate();
+  const setWs = (w: Ws) => { if (remote) return; try { localStorage.setItem('ws', w); } catch { /* 저장 안 돼도 동작 */ } setWsState(w); };
+  const update = useUpdate(!remote);   // 업데이트는 교회 PC에서만
+  // 휴대폰 계정: 권한이 없는 화면은 막는다
+  const can = (area: 'week' | 'people' | 'finance' | 'admin') => !remote || remote.areas.includes(area);
+  const W = (el: JSX.Element) => (can('week') ? el : <NoAccess />);
 
   return (
-    <C.Provider value={{ ws, setWs, ov, reload, base, loadError, upd: update.u, setUpd: update.setU, reloadUpd: update.load }}>
+    <C.Provider value={{ remote, ws, setWs, ov, reload, base, loadError, upd: update.u, setUpd: update.setU, reloadUpd: update.load }}>
      <LockProvider>
       {ws === 'sample' && (
         <div className="sample-banner">
@@ -59,11 +72,17 @@ export default function App() {
       <SaveWarn base={base} />
       {/* 왼쪽 묶음 메뉴 + 오른쪽 화면 (좁은 화면에서는 메뉴가 위로 접힘) */}
       <div className="shell">
-      <SideMenu church={ov?.church?.name || ''} ws={ws} setWs={setWs} />
+      <SideMenu church={ov?.church?.name || ''} ws={ws} setWs={setWs} remote={remote} />
       <div className="shell-main">
       <TopLine church={ov?.church?.name || ''} ws={ws}>
-        <LockButton />
-        <UpdateBell u={update.u} onOpen={() => update.setOpen(true)} />
+        {remote ? (
+          <span className="remote-who small">👤 {remote.name} <button className="link small" onClick={remoteLogout}>로그아웃</button></span>
+        ) : (
+          <>
+            <LockButton />
+            <UpdateBell u={update.u} onOpen={() => update.setOpen(true)} />
+          </>
+        )}
       </TopLine>
       <main>
         {broken && ws === 'real' ? <Recovery onDone={recovered} />
@@ -72,20 +91,20 @@ export default function App() {
           : !ov.church ? (pathname === '/guide' ? <Guide /> : <Setup />)
           : (
             <Routes>
-              <Route path="/" element={<Home />} />
-              <Route path="/week/:id" element={<WeekPage />} />
-              <Route path="/week/:id/:tab" element={<WeekPage />} />
+              <Route path="/" element={can('week') ? <Home /> : <Navigate to={can('people') ? '/people' : can('finance') ? '/finance' : can('admin') ? '/admin' : '/guide'} replace />} />
+              <Route path="/week/:id" element={W(<WeekPage />)} />
+              <Route path="/week/:id/:tab" element={W(<WeekPage />)} />
               <Route path="/people" element={<LockGate area="people"><People /></LockGate>} />
               <Route path="/people/:tab" element={<LockGate area="people"><People /></LockGate>} />
               <Route path="/finance" element={<LockGate area="finance"><Finance /></LockGate>} />
               <Route path="/finance/:tab" element={<LockGate area="finance"><Finance /></LockGate>} />
               <Route path="/admin" element={<LockGate area="admin"><Admin /></LockGate>} />
               <Route path="/admin/:tab" element={<LockGate area="admin"><Admin /></LockGate>} />
-              <Route path="/songs" element={<Songs />} />
-              <Route path="/apps" element={<Apps />} />
-              <Route path="/settings" element={<Settings />} />
+              <Route path="/songs" element={W(<Songs />)} />
+              <Route path="/apps" element={remote ? <NoAccess pcOnly /> : <Apps />} />
+              <Route path="/settings" element={remote ? <NoAccess pcOnly /> : <Settings />} />
               <Route path="/guide" element={<Guide />} />
-              <Route path="*" element={<Home />} />
+              <Route path="*" element={W(<Home />)} />
             </Routes>
           )}
       </main>
@@ -215,6 +234,7 @@ export function Settings() {
       </div>
       {ws === 'real' && <BackupCard />}
       {ws === 'real' && <LockSettings />}
+      {ws === 'real' && <RemoteCard />}
       <AiCard readOnly={ws === 'sample'} />
       <UpdateSettings readOnly={ws === 'sample'} />
       <Support />

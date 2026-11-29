@@ -1,0 +1,14 @@
+{
+  "name": "라온 교회 올인원",
+  "short_name": "교회 올인원",
+  "description": "교회 와이파이에서 쓰는 라온 교회 올인원",
+  "lang": "ko",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1f3a68",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

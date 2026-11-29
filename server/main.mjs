@@ -19,6 +19,7 @@ import { makeUpdater, pruneOldVersions } from './update.mjs';
 import { bootingFile } from './boot.mjs';
 import { makeBackups } from './backup.mjs';
 import { makeLock, areaOf } from './lock.mjs';
+import { makeRemote, remoteAllowed, lanAddresses, REMOTE_AREAS } from './remote.mjs';
 import { cleanCss, cleanStyleSettings, composeStyle, COMBO_PARTS, COMBO_DEFAULT, THEMES, STYLE_SYSTEM, stylePrompt, extractCss, sampleStyle } from './bulletinStyle.mjs';
 import { bulletinData, bulletinHtml, cleanBulletinSettings, cleanWeekBlock, blockText, BLOCKS, PRIVATE_BLOCKS, BULLETIN_DEFAULTS, cleanImage, fillImages, pruneImages, photoIds } from './bulletin.mjs';
 
@@ -56,6 +57,10 @@ const spaces = {
 backups = makeBackups({ dataDir: DATA_DIR, store: spaces.real.store, isBusy: () => busyNow() });
 // 성도·재정·행정 잠금 (실제 교회 자료만). 자료 폴더에 '잠금풀기.txt' 가 있으면 켤 때 잠금을 없앤다
 const lock = makeLock({ dataDir: DATA_DIR });
+// 교회 와이파이에서 휴대폰·다른 PC로 쓰기 (사람별 계정, 기본은 꺼짐). 실제 교회 자료만
+const remote = makeRemote({ store: spaces.real.store });
+const REMOTE_PORT = Number(process.env.REMOTE_PORT || 5192);
+const REMOTE_HOST = process.env.REMOTE_HOST || '0.0.0.0';   // 점검(하네스)에서는 127.0.0.1
 if (!spaces.real.store.broken && lock.applyReset(spaces.real.store.db)) { await spaces.real.store.save(); console.log('[잠금] 잠금풀기 파일이 있어 잠금을 없앴습니다.'); }
 backups.external().catch(() => {});   // 켤 때 한 번 (오늘 아직 안 했으면)
 
@@ -222,6 +227,22 @@ async function api(req, res, url) {
   let r;
 
   if (p === '/api/health') return send(res, 200, { ok: true, version: VERSION, pid: process.pid });
+  // ── 교회 와이파이로 쓰기: 켜기·주소·사람별 계정 (교회 PC에서만) ──
+  if (p === '/api/remote/me' && req.method === 'GET') return send(res, 200, req.remote ? { remote: true, account: remote.pub(req.remote), areas: REMOTE_AREAS } : { remote: false });
+  if (p.startsWith('/api/remote/')) {
+    if (req.remote) throw new HttpError(403, '이 기능은 교회 컴퓨터에서만 쓸 수 있습니다.');
+    if (spaces.real.store.broken) throw new HttpError(409, '자료 파일을 먼저 복구해 주세요.');
+    if (req.method !== 'GET') await wrapB(() => lock.guardAny(spaces.real.store.db, req, '휴대폰 연결을 바꾸려면'));
+    const view = () => ({ ...remote.settings(), port: REMOTE_PORT, listening: !!lanServer?.listening, addresses: lanAddresses().map((a) => ({ ...a, url: `http://${a.address}:${REMOTE_PORT}` })), accounts: remote.list(), areas: REMOTE_AREAS });
+    if (p === '/api/remote/settings' && req.method === 'GET') return send(res, 200, view());
+    if (p === '/api/remote/settings' && req.method === 'PUT') { const b = await body(req); remote.setEnabled(b.enabled); await spaces.real.store.save(); await syncLan(); return send(res, 200, view()); }
+    if (p === '/api/remote/accounts' && req.method === 'POST') { const b = await body(req); const a = await wrapB(() => remote.add(b)); await spaces.real.store.save(); return send(res, 200, { account: a, ...view() }); }
+    if ((r = m(/^\/api\/remote\/accounts\/([a-f0-9]{12})$/))) {
+      if (req.method === 'PUT') { const b = await body(req); const a = await wrapB(() => remote.update(r[1], b)); await spaces.real.store.save(); return send(res, 200, { account: a, ...view() }); }
+      if (req.method === 'DELETE') { await wrapB(() => remote.remove(r[1])); await spaces.real.store.save(); return send(res, 200, view()); }
+    }
+    throw new HttpError(404, '없는 주소입니다.');
+  }
   if (p === '/api/update' && req.method === 'GET') { await updater.check(url.searchParams.has('force')); return send(res, 200, updater.view()); }
   if (p === '/api/update/install' && req.method === 'POST') {
     const busy = busyNow();
@@ -861,7 +882,7 @@ async function api(req, res, url) {
 
 // ── 정적 파일 (빌드된 화면) ─────────────────────────
 const DIST = path.join(ROOT, 'dist');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 function serveStatic(res, url) {
   let file = path.normalize(path.join(DIST, decodeURIComponent(url.pathname)));
   if (!file.startsWith(DIST + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(DIST, 'index.html');
@@ -888,6 +909,59 @@ const server = http.createServer(async (req, res) => {
     send(res, e instanceof HttpError ? e.code : 500, { error: e.message || '알 수 없는 오류' });
   }
 });
+// ── 교회 와이파이용 문: 다른 기기는 여기로만 들어오고, 사람별 계정으로 로그인해야 실제 교회 자료를 볼 수 있다 ──
+// 주소(Host)는 숫자 주소·.local·Tailscale(.ts.net) 이름만 받는다 (다른 사이트가 이름을 바꿔치기해 들어오지 못하게)
+const LAN_HOST = /^(\d{1,3}(\.\d{1,3}){3}|[a-z0-9-]+\.local|[a-z0-9.-]+\.ts\.net|localhost)(:\d+)?$/i;
+const lanHandler = async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://lan');
+    if (url.pathname.startsWith('/api/')) {
+      const host = String(req.headers.host || '');
+      if (!LAN_HOST.test(host)) throw new HttpError(403, '교회 컴퓨터 주소로만 열 수 있습니다.');
+      const origin = req.headers.origin;
+      if (origin && origin !== `http://${host}` && origin !== `https://${host}`) throw new HttpError(403, '다른 사이트에서 온 요청은 막혀 있습니다.');
+      if (!remote.settings().enabled) throw new HttpError(403, '교회 컴퓨터에서 휴대폰 연결을 꺼 두었습니다.');
+      const p = url.pathname;
+      if (p === '/api/health') return send(res, 200, { ok: true, version: VERSION });
+      if (p === '/api/remote/login' && req.method === 'POST') {
+        const b = await body(req, 10e3);
+        const a = await wrapB(() => remote.login(b.email, b.password, req.socket.remoteAddress || '', res));
+        return send(res, 200, { remote: true, account: a, areas: REMOTE_AREAS });
+      }
+      if (p === '/api/remote/logout' && req.method === 'POST') { remote.logout(req, res); return send(res, 200, { ok: true }); }
+      const account = remote.who(req);
+      if (p === '/api/remote/me' && req.method === 'GET') return send(res, 200, { remote: true, account: account ? remote.pub(account) : null, areas: REMOTE_AREAS });
+      if (!account) throw new HttpError(401, '로그인해 주세요.');
+      const why = remoteAllowed(account, req.method, p);
+      if (why) throw new HttpError(403, why);
+      req.remote = account;
+      return await api(req, res, url);
+    }
+    serveStatic(res, url);
+  } catch (e) {
+    if (!(e instanceof HttpError)) console.error(e);
+    if (res.headersSent) { res.destroy(); return; }
+    send(res, e instanceof HttpError ? e.code : 500, { error: e.message || '알 수 없는 오류' });
+  }
+};
+let lanServer = null;
+/** 설정대로 와이파이용 문을 열거나 닫는다 */
+async function syncLan() {
+  const want = remote.settings().enabled && !spaces.real.store.broken;
+  if (want && !lanServer) {
+    lanServer = http.createServer(lanHandler);
+    lanServer.on('error', (e) => { console.error(`[휴대폰 연결] ${REMOTE_PORT}번 문을 열지 못했습니다:`, e.message); lanServer = null; });
+    await new Promise((ok) => { lanServer.once('listening', ok); lanServer.once('error', ok); lanServer.listen(REMOTE_PORT, REMOTE_HOST); });
+    if (lanServer) console.log(`[휴대폰 연결] 교회 와이파이에서 http://${lanAddresses()[0]?.address || '이-컴퓨터-주소'}:${REMOTE_PORT}`);
+  } else if (!want && lanServer) {
+    const s = lanServer; lanServer = null;
+    await new Promise((ok) => { s.close(() => ok()); s.closeAllConnections?.(); });
+  }
+}
+syncLan().catch((e) => console.error('[휴대폰 연결]', e.message));
+// 되살리기·자료 복구로 설정이 바뀌어도 맞춰 둔다 (다시 켜는 중에는 건드리지 않음)
+setInterval(() => { if (server.listening) syncLan().catch(() => {}); }, 30e3).unref();
+
 // 업데이트로 다시 켤 때는 옛 본체가 포트를 내줄 때까지 잠시 기다린다
 let listenTries = 0;
 server.on('error', (e) => {
@@ -905,6 +979,7 @@ server.listen(PORT, '127.0.0.1');
 // 새 본체를 먼저 띄우고(포트를 비워 줌), 새 본체가 그 버전으로 답하면 옛 본체는 끝난다. 30초 안에 안 되면 다시 연다
 async function restartInto(ver) {
   await new Promise((ok) => { server.close(() => ok()); server.closeAllConnections?.(); });
+  if (lanServer) { const s = lanServer; lanServer = null; await new Promise((ok) => { s.close(() => ok()); s.closeAllConnections?.(); }); }   // 새 본체가 와이파이용 문도 열 수 있게
   const appRoot = process.env.HUB_APP_ROOT || ROOT;
   const env = { ...process.env, HUB_WAIT_PORT: '1' };
   delete env.HUB_APP_ROOT;

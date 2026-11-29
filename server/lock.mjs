@@ -65,15 +65,18 @@ export function makeLock({ dataDir }) {
       return { enabled: !!l?.hash, areas: l?.areas || [], idleMin: l?.idleMin || 10, idleMs: idleMs(l), unlocked: !!l?.hash && alive(l, req, false), resetFile: RESET_FILE };
     },
     /** 이 구역이 지금 열려 있는지 (잠금이 없거나, 그 구역을 잠그지 않았거나, 풀린 쪽지가 있음) — 주보처럼 일부만 가릴 때 */
-    isOpen(db, req, area) { const l = db.lock; return !l?.hash || !l.areas.includes(area) || alive(l, req, false); },
+    isOpen(db, req, area) { if (req.remote) return req.remote.areas.includes(area); const l = db.lock; return !l?.hash || !l.areas.includes(area) || alive(l, req, false); },
     /** 잠긴 구역이면 풀린 쪽지가 있어야 한다 (없으면 423) */
     guard(db, req, area) {
+      // 교회 와이파이로 들어온 사람별 계정: 잠금 암호 대신 그 계정에 준 구역만 연다
+      if (req.remote) { if (area && !req.remote.areas.includes(area)) throw bad(`${AREAS[area]} 화면을 쓸 권한이 없습니다.`, 403); return; }
       const l = db.lock;
       if (!l?.hash || !area || !l.areas.includes(area)) return;
       if (!alive(l, req)) throw bad(`${AREAS[area]} 자료는 잠겨 있습니다. 잠금 암호를 넣어 주세요.`, 423);
     },
     /** 백업 받기·되살리기: 잠금을 켰으면 풀린 상태여야 한다 */
     guardAny(db, req, what = '백업 기능을 쓰려면') {
+      if (req.remote) throw bad('이 기능은 교회 컴퓨터에서만 쓸 수 있습니다.', 403);
       if (db.lock?.hash && !alive(db.lock, req)) throw bad(`잠금을 켜 두어서, ${what} 먼저 잠금 암호를 넣어 주세요.`, 423);
     },
     unlock(db, pin, res) {

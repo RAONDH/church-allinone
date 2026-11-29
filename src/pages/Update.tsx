@@ -11,7 +11,8 @@ export interface UpdateView {
 }
 const CHECK_EVERY = 6 * 3600e3;
 
-export function useUpdate() {
+/** enabled=false: 휴대폰처럼 교회 PC가 아닌 화면에서는 새 버전을 묻지 않는다 */
+export function useUpdate(enabled = true) {
   const [u, setU] = useState<UpdateView | null>(null);
   const [open, setOpen] = useState(false);
   const shown = useRef('');
@@ -24,6 +25,7 @@ export function useUpdate() {
       const v = await load();
       if (v?.available && v.notify && !v.snoozed && !v.busy && !busyNow() && shown.current !== v.latest?.version) { shown.current = v.latest!.version; setOpen(true); }
     };
+    if (!enabled) return;
     tick();
     const t = setInterval(tick, CHECK_EVERY);
     return () => clearInterval(t);

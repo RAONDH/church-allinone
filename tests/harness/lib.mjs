@@ -61,12 +61,14 @@ export const json = (obj) => (req, res) => { res.setHeader('Content-Type', 'appl
 export async function startHub({ env = {}, name = 'hub', prepare } = {}) {
   const port = await freePort();
   const closed = await freePort();   // 아무도 듣지 않는 포트 (예배송출·PraiseFlow 자리)
+  const remotePort = await freePort();   // 교회 와이파이용 문 (실제 5192번이 아니라 시험용 포트, 이 컴퓨터 안에서만)
   const dataDir = tmpDir(`${name}-data`), logDir = tmpDir(`${name}-log`), sttDir = tmpDir(`${name}-stt`);
   const fullEnv = {
     ...process.env, PORT: String(port), HUB_DATA_DIR: dataDir, HUB_LOG_DIR: logDir, STT_DIR: sttDir,
     WC_URL: `http://127.0.0.1:${closed}`, PRAISEFLOW_URL: `http://127.0.0.1:${closed}`,
     // 제미나이 키·PraiseFlow 설정은 사용자의 실제 파일(~/.praiseflow) 대신 임시 파일, 제미나이 서버는 닫힌 포트
     PRAISEFLOW_CONFIG: path.join(dataDir, 'praiseflow-config.json'), GEMINI_API_BASE: `http://127.0.0.1:${closed}`,
+    REMOTE_PORT: String(remotePort), REMOTE_HOST: '127.0.0.1',
     UPDATE_LATEST_URL: `http://127.0.0.1:${closed}/latest`, UPDATE_ALLOWED_PREFIX: `http://127.0.0.1:${closed}/releases/download/`,
     ...env,
   };
@@ -104,7 +106,7 @@ export async function startHub({ env = {}, name = 'hub', prepare } = {}) {
     http.get({ host: '127.0.0.1', port, path: p, headers }, (res) => { let b = ''; res.on('data', (c) => (b += c)); res.on('end', () => resolve({ status: res.statusCode, data: b })); }).on('error', reject);
   });
   return {
-    port, base, dataDir, log: () => out.join(''), rawGet,
+    port, base, dataDir, log: () => out.join(''), rawGet, remotePort, remoteBase: `http://127.0.0.1:${remotePort}`,
     // 몸통을 그대로 보내기 (녹음 조각·백업 파일)
     postRaw: async (p, buf, headers = {}) => { const r = await fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', ...headers }, body: buf }); const t = await r.text(); let data = t; try { data = JSON.parse(t); } catch { /* 글 */ } return { status: r.status, data }; },
     get: (p, h) => call('GET', p, undefined, h), post: (p, b = {}, h) => call('POST', p, b, h), put: (p, b = {}, h) => call('PUT', p, b, h), del: (p) => call('DELETE', p),

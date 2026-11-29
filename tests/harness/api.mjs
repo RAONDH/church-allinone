@@ -1,5 +1,6 @@
 // 서버·API 점검: 시험 서버에 실제로 요청을 보내 결과 값을 확인한다.
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { startHub, runChecks, eq, ok, has, expectStatus, fakeServer, fakeMusicSheet, json, tmpDir, sleep } from './lib.mjs';
 
@@ -523,6 +524,49 @@ export async function runApi() {
       ['프로그램 목록: 설치·켜짐 상태를 보여 준다 (가짜 프로그램)', async () => {
         const apps = (await get('/api/apps')).data;
         eq(apps.map((a) => [a.id, a.installed, a.running]), [['fake', true, true], ['gone', false, false]], '프로그램 상태');
+      }],
+      ['교회 와이파이로 쓰기: 켜기 전에는 문이 닫혀 있고, 켜면 사람별 계정으로 로그인해야 하며, 계정에 준 곳만 쓰고 설정·백업·업데이트는 교회 PC에서만', async () => {
+        const RB = hub.remoteBase;
+        const rf = async (p, { method = 'GET', body, cookie = '', headers = {} } = {}) => {
+          const r = await fetch(RB + p, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
+          let data = null; try { data = await r.json(); } catch { /* 글 */ }
+          return { status: r.status, data, cookie: (r.headers.get('set-cookie') || '').split(';')[0] };
+        };
+        let closed = false; try { await fetch(`${RB}/api/health`); } catch { closed = true; }
+        ok(closed, '켜기 전에는 와이파이용 문이 닫혀 있어야 함');
+        eq((await get('/api/remote/me')).data, { remote: false }, '교회 PC는 원래대로');
+        const on = expectStatus(await put('/api/remote/settings', { enabled: true }), 200, '휴대폰 연결 켜기');
+        ok(on.listening && on.port === hub.remotePort, '와이파이용 문이 열림', on);
+        expectStatus(await post('/api/remote/accounts', { name: '시험 장로', email: 'elder@example.invalid', password: 'short', areas: ['week'] }), 400, '짧은 비밀번호 거절');
+        const acc = expectStatus(await post('/api/remote/accounts', { name: '시험 장로', email: 'Elder@Example.invalid', password: 'church-pass-1', areas: ['week', 'people', 'nope'] }), 200, '계정 만들기').account;
+        eq([acc.email, acc.areas, 'hash' in acc], ['elder@example.invalid', ['week', 'people'], false], '이메일은 소문자로, 없는 구역은 빼고, 비밀번호 값은 돌려주지 않음');
+        // 로그인 전
+        eq((await rf('/api/remote/me')).data.account, null, '로그인 전');
+        expectStatus(await rf('/api/ws/real'), 401, '로그인 없이 교회 자료');
+        expectStatus(await rf('/api/remote/login', { method: 'POST', body: { email: 'elder@example.invalid', password: 'wrong-pass-1' } }), 401, '틀린 비밀번호');
+        const li = await rf('/api/remote/login', { method: 'POST', body: { email: 'ELDER@example.invalid', password: 'church-pass-1' } });
+        eq([li.status, li.data.account.name], [200, '시험 장로'], '로그인');
+        const c = li.cookie;
+        ok(/^allinone_remote=[a-f0-9]{48}$/.test(c), '로그인 쪽지', c);
+        // 쓸 수 있는 곳
+        expectStatus(await rf('/api/ws/real', { cookie: c }), 200, '첫 화면 자료');
+        expectStatus(await rf('/api/ws/real/people', { cookie: c }), 200, '성도 권한이 있으면 성도 명부 (잠금 암호 없이)');
+        const nf = await rf('/api/ws/real/finance', { cookie: c });
+        eq(nf.status, 403, '재정 권한이 없으면 막힘'); has(nf.data.error, '권한', '권한 안내');
+        for (const p of ['/api/update', '/api/backup', '/api/remote/settings', '/api/ai', '/api/ws/sample', '/api/ws/real/lock']) eq((await rf(p, { cookie: c })).status, 403, `교회 PC에서만: ${p}`);
+        expectStatus(await rf('/api/ws/real/church', { method: 'PUT', body: { name: '바꾸기' }, cookie: c }), 403, '교회 정보 바꾸기');
+        // 다른 사이트·다른 주소로 온 요청
+        eq((await rf('/api/ws/real', { cookie: c, headers: { Origin: 'https://evil.example' } })).status, 403, '다른 사이트 Origin');
+        eq((await new Promise((ok2) => { http.get({ host: '127.0.0.1', port: hub.remotePort, path: '/api/ws/real', headers: { Host: 'evil.example', Cookie: c } }, (r) => { r.resume(); ok2(r.statusCode); }); })), 403, '다른 주소 이름(Host)');
+        // 권한 바꾸기 → 바로 반영, 비밀번호 바꾸면 로그인 풀림
+        expectStatus(await put(`/api/remote/accounts/${acc.id}`, { areas: ['week', 'people', 'finance'] }), 200, '재정 권한 주기');
+        expectStatus(await rf('/api/ws/real/finance', { cookie: c }), 200, '권한을 주면 바로 재정');
+        expectStatus(await put(`/api/remote/accounts/${acc.id}`, { password: 'church-pass-2' }), 200, '비밀번호 바꾸기');
+        expectStatus(await rf('/api/ws/real', { cookie: c }), 401, '비밀번호를 바꾸면 그 로그인은 풀림');
+        // 끄면 문이 닫힘
+        const off = expectStatus(await put('/api/remote/settings', { enabled: false }), 200, '끄기');
+        eq(off.listening, false, '문 닫힘');
+        expectStatus(await del(`/api/remote/accounts/${acc.id}`), 200, '계정 지우기');
       }],
       ['프로그램 켜기: 켜져 있는 프로그램은 주소를 돌려주고, 없는 프로그램·모르는 이름은 거절할 뿐 서버는 살아 있다', async () => {
         const r = expectStatus(await post('/api/apps/fake/start'), 200, '켜져 있는 가짜 프로그램');

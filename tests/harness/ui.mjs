@@ -308,6 +308,48 @@ export async function runUi() {
         } finally { await hub.del(`/api/ws/sample/members/${m.id}`); }
         noErrors('교회 현황·연속 결석');
       }],
+      ['휴대폰으로 쓰기: 교회 PC 설정에서 켜고 계정을 만들면, 다른 기기는 로그인 화면부터 나오고 로그인하면 계정에 준 메뉴만 보이며 설정·재정은 막힌다', async () => {
+        if (!(await hub.get('/api/ws/real')).data.church) await hub.put('/api/ws/real/church', { name: '시험교회', pastor: '시험 목사' });   // 이 점검만 따로 돌릴 때
+        await go('/settings?ws=real');
+        await waitText('휴대폰으로 쓰기 (교회 와이파이)');
+        await clickText('휴대폰·다른 PC에서 쓸 수 있게 하기', 'label');
+        await waitText('휴대폰 연결을 켰습니다');
+        await typeLabel('이름', '시험 집사');
+        await page.evaluate(() => {
+          const card = document.querySelector('.remote-card');
+          const set = (sel, v) => { const i = card.querySelector(sel); const d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; d.call(i, v); i.dispatchEvent(new Event('input', { bubbles: true })); };
+          set('.remote-add input[type="email"]', 'deacon@example.invalid'); set('.remote-add input[type="password"]', 'deacon-pass-1');
+        });
+        await page.evaluate(() => [...document.querySelectorAll('.remote-add button')].find((b) => b.innerText.includes('계정 만들기'))?.click());
+        await waitText('시험 집사 님 계정을 만들었습니다');
+        const p2 = await browser.newPage();
+        await p2.setViewport({ width: 390, height: 800 });   // 휴대폰 크기
+        const errs = []; p2.on('pageerror', (e) => errs.push(String(e.message)));
+        try {
+          await p2.goto(`${hub.remoteBase}/`, { waitUntil: 'networkidle0' });
+          await p2.waitForFunction(() => document.body.innerText.includes('목사님께 받은 이메일과 비밀번호로 로그인'), { timeout: 8000 }).catch(() => { throw new Error('다른 기기에서 로그인 화면이 나오지 않았습니다'); });
+          await p2.type('input[type="email"]', 'deacon@example.invalid'); await p2.type('input[type="password"]', 'deacon-pass-1');
+          await p2.evaluate(() => document.querySelector('.remote-login button.primary')?.click());
+          await p2.waitForFunction(() => document.body.innerText.includes('시험 집사') && document.body.innerText.includes('로그아웃'), { timeout: 8000 });
+          const menu = await p2.evaluate(() => [...document.querySelectorAll('.side-nav a')].map((a) => a.textContent.trim()));
+          ok(menu.includes('이번 주 준비함'), '예배 준비 메뉴는 보임', menu);
+          for (const w of ['장부', '설정', '성도 명부', '프로그램']) ok(!menu.includes(w), `권한 없는 메뉴(${w})는 숨김`, menu);
+          ok(!(await p2.$('.ws-toggle')), '휴대폰에서는 예제 바꾸기가 없음');
+          await p2.goto(`${hub.remoteBase}/finance`, { waitUntil: 'networkidle0' });
+          await p2.waitForFunction(() => document.body.innerText.includes('이 화면을 쓸 권한이 없습니다'), { timeout: 8000 });
+          await p2.goto(`${hub.remoteBase}/settings`, { waitUntil: 'networkidle0' });
+          await p2.waitForFunction(() => document.body.innerText.includes('교회 컴퓨터에서만 쓰는 화면입니다'), { timeout: 8000 });
+          await p2.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === '로그아웃')?.click());
+          await p2.waitForFunction(() => document.body.innerText.includes('목사님께 받은 이메일과 비밀번호로 로그인'), { timeout: 8000 });
+          eq(errs, [], '휴대폰 화면 오류');
+        } finally {
+          await p2.close();
+          const v = (await hub.get('/api/remote/settings')).data;
+          for (const a of v.accounts) await hub.del(`/api/remote/accounts/${a.id}`);
+          await hub.put('/api/remote/settings', { enabled: false });
+        }
+        noErrors('휴대폰으로 쓰기');
+      }],
       ['행정(예제): 일정 추가 창으로 넣으면 달력에 보인다', async () => {
         await go('/admin?ws=sample');
         await clickText('일정 추가');
