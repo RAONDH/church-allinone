@@ -66,6 +66,13 @@ with zipfile.ZipFile(src) as z:
         with z.open(i) as f, open(out, 'wb') as g: g.write(f.read())
 PY
 CASTER="$ROOT/apps/예배송출"
+# 예배송출 릴리스의 맨 위 폴더 이름이 바뀌어도(예: v0.16 부터 '라온예배송출') 올인원이 찾는 '예배송출' 폴더로 맞춘다
+if [ ! -f "$CASTER/app/server.js" ]; then
+  for d in "$ROOT/apps"/*/; do
+    d="${d%/}"
+    if [ -f "$d/app/server.js" ] && [ "$(basename "$d")" != "PraiseFlow" ]; then mv "$d" "$CASTER"; break; fi
+  done
+fi
 [ -f "$CASTER/app/server.js" ] || { echo "예배송출 묶음 구조가 예상과 다릅니다"; ls -R "$ROOT/apps" | head; exit 1; }
 rm -rf "$CASTER/node" "$CASTER/app/data"   # Node 는 묶음 맨 위의 것을 같이 씀, 남은 자료는 빼기
 # 예배송출만 따로 켜고 싶을 때 쓰는 실행 파일 (묶음의 Node 사용)

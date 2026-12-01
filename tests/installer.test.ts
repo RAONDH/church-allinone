@@ -61,6 +61,20 @@ describe('배포 안전장치', () => {
     const lock = JSON.parse(fs.readFileSync(path.join(HUB, 'package-lock.json'), 'utf8'));
     expect([lock.version, lock.packages[''].version]).toEqual([v, v]);
   });
+  it('예배송출 윈도우 릴리스의 맨 위 폴더 이름이 바뀌어도(라온예배송출 등) 예배송출 폴더로 맞춰 묶는다', () => {
+    // 실제 묶음 만드는 부분만 떼어 임시 폴더에서 돌려 본다
+    const src = sh('make-windows.sh');
+    const part = src.slice(src.indexOf('CASTER="$ROOT/apps/예배송출"'), src.indexOf('rm -rf "$CASTER/node"'));
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'allinone-caster-'));
+    try {
+      fs.mkdirSync(path.join(d, 'apps', '라온예배송출', 'app'), { recursive: true });
+      fs.writeFileSync(path.join(d, 'apps', '라온예배송출', 'app', 'server.js'), '');
+      fs.mkdirSync(path.join(d, 'apps', 'PraiseFlow'));
+      const r = spawnSync('bash', ['-c', `ROOT="${d}"\n${part}\necho ok`], { encoding: 'utf8' });
+      expect([r.status, r.stdout.trim()]).toEqual([0, 'ok']);
+      expect(fs.existsSync(path.join(d, 'apps', '예배송출', 'app', 'server.js'))).toBe(true);
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  });
   it('바깥 부품(HWP 변환기)은 고정한 커밋으로 받는다 (main 을 그대로 받지 않음)', () => {
     for (const f of ['make-package.sh', 'make-windows.sh']) {
       expect(sh(f)).not.toMatch(/refs\/heads\/main/);
