@@ -13,7 +13,7 @@ h2 { font-size: 1.15rem; margin: 0 0 .7rem; }
 h3 { font-size: 1rem; margin: .4rem 0 .5rem; }
 a { color: var(--accent); }
 code { background: #f0eee9; padding: 1px 5px; border-radius: 4px; font-size: .9em; word-break: break-all; }
-main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 60px; }
+main { width: 100%; max-width: 1180px; margin: 0 auto; padding: 20px 16px 60px; }   /* width: 세로 flex 안에서 내용만큼 줄지 않게 */
 .muted { color: var(--muted); } .small { font-size: .85rem; }
 .ok-text { color: var(--done); } .warn-text { color: var(--warn); }
 

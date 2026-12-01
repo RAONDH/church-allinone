@@ -240,6 +240,16 @@ export async function runUi() {
         await waitText('화면시험헌금자');
         noErrors('재정');
       }],
+      ['화면 폭: 내용이 적은 화면(기록 없는 달 장부)도 본문이 오른쪽 화면 폭을 다 쓴다 (가운데 좁게 줄지 않음)', async () => {
+        await go('/finance/ledger?ws=sample');
+        for (let i = 0; i < 24 && !(await page.evaluate(() => document.body.innerText.includes('이 달에는 기록이 없습니다'))); i++) {
+          await page.click('button[aria-label="다음 달"]'); await sleep(80);
+        }
+        await waitText('이 달에는 기록이 없습니다');
+        const w = await page.evaluate(() => ({ main: Math.round(document.querySelector('main').getBoundingClientRect().width), area: Math.round(document.querySelector('.shell-main').getBoundingClientRect().width) }));
+        eq(w.main, Math.min(1180, w.area), `본문 폭 (오른쪽 화면 ${w.area}px)`);
+        noErrors('화면 폭');
+      }],
       ['재정(예제): 다른 달 날짜(월초의 지난 주일 등)로 넣어도 장부가 그 달로 옮겨 가 방금 넣은 기록이 보인다', async () => {
         await go('/finance?ws=sample');
         await clickText('수입·지출 입력');
