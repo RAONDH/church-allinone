@@ -397,6 +397,23 @@ export async function runApi() {
         }
         expectStatus(await get('/api/health'), 200, '그 뒤에도 서버가 살아 있음');
       }],
+      ['회의록 초안(예제): 녹음 중 메모는 다른 칸을 건드리지 않고 저장되고, 메모만 있어도 AI가 정리해 결정 사항·진행 사항·업무 분장·다음에 결정할 것을 채우며, 새 회의 종류가 목록에 있다', async () => {
+        const types = (await get(`${S}/admin`)).data.meetingTypes;
+        for (const n of ['사무총회', '교사회의', '전체회의', '교역자회의']) ok(types.includes(n) || (n === '교사회의' && types.includes('교사 회의')), `회의 종류에 ${n}`, types);
+        const m = expectStatus(await post(`${S}/minutes`, { date: today, meeting: '교역자회의', title: '초안 시험', attendees: '시험 목사' }), 200, '회의록 만들기').item;
+        try {
+          const n = expectStatus(await put(`${S}/minutes/${m.id}/notes`, { notes: '심방 일정 다시 잡기' }), 200, '메모 저장').item;
+          eq([n.notes, n.title, n.attendees], ['심방 일정 다시 잡기', '초안 시험', '시험 목사'], '메모만 바뀌고 다른 칸은 그대로');
+          expectStatus(await post(`${S}/minutes/${m.id}/summarize`, {}), 200, '메모만으로 AI 정리 시작');
+          await sleep(1800);   // 예제 정리(1.2초)
+          const x = (await get(`${S}/admin`)).data.minutes.find((y) => y.id === m.id);
+          ok(x.decisions && x.progress && x.todos && x.nextAgenda, '정리 칸 4개가 채워짐', x);
+          eq(x.notes, '심방 일정 다시 잡기', '메모는 남음');
+          const e = await post(`${S}/minutes`, { date: today, meeting: '당회', title: '빈 회의록' });
+          expectStatus(await post(`${S}/minutes/${e.data.item.id}/summarize`, {}), 400, '녹취록도 메모도 없으면 정리 거절');
+          await del(`${S}/minutes/${e.data.item.id}`);
+        } finally { await del(`${S}/minutes/${m.id}`); }
+      }],
       ['회의록 AI 정리 중에 회의록을 지워도 진행 중 표시가 남지 않아 업데이트를 막지 않는다 (예제)', async () => {
         const m = expectStatus(await post(`${S}/minutes`, { date: today, meeting: '당회', title: '지울 정리 시험', transcript: '정리할 녹취록 글입니다.' }), 200, '회의록 만들기').item;
         expectStatus(await post(`${S}/minutes/${m.id}/summarize`, {}), 200, 'AI 정리 시작');

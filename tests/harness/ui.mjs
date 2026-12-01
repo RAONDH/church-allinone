@@ -240,6 +240,20 @@ export async function runUi() {
         await waitText('화면시험헌금자');
         noErrors('재정');
       }],
+      ['재정(예제): 다른 달 날짜(월초의 지난 주일 등)로 넣어도 장부가 그 달로 옮겨 가 방금 넣은 기록이 보인다', async () => {
+        await go('/finance?ws=sample');
+        await clickText('수입·지출 입력');
+        await page.evaluate(() => { const i = document.querySelector('.entry-table input[type="date"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, '2025-03-02'); i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); });
+        const name = await page.$('input.entry-name'), amt = await page.$('.entry-table input.num');
+        await name.type('지난달시험헌금자'); await amt.type('5000');
+        await clickText('장부에 넣기');
+        await waitText('넣었습니다');
+        await waitText('2025년 3월');
+        await waitText('지난달시험헌금자');
+        const t = (await hub.get('/api/ws/sample/finance')).data.tx.find((x) => x.name === '지난달시험헌금자');
+        if (t) await hub.del(`/api/ws/sample/finance/tx/${t.id}`);
+        noErrors('다른 달 날짜로 넣기');
+      }],
       ['재정(예제): 금액을 읽지 못한 줄은 넣지 않고 남겨 두고, 입력 창을 닫았다 열어도 적던 줄이 남는다', async () => {
         await go('/finance?ws=sample');
         await clickText('수입·지출 입력');
@@ -405,6 +419,9 @@ export async function runUi() {
         const recBtn = await page.waitForSelector('button.rec-choice');
         await recBtn.click();
         await waitText('녹음 중입니다');
+        // 녹음하면서 메모 (녹음 끝내면 회의록에 저장되고 AI 정리 때 함께 참고)
+        const memo = await page.waitForSelector('.rec-notes textarea');
+        await memo.type('화면시험 메모: 성탄 순서지 확인');
         const findRec = async () => (await hub.get('/api/ws/real/admin')).data.minutes.find((m) => m.recording);
         ok(await findRec(), '녹음을 시작하면 회의록이 먼저 생겨야 함');
         await page.waitForFunction(() => /저장됨\)/.test(document.body.innerText), { timeout: 45000 }).catch(async () => {
@@ -418,7 +435,21 @@ export async function runUi() {
         await waitText('녹음 파일을 회의록에 저장했습니다', 20000);
         const done = (await hub.get('/api/ws/real/admin')).data.minutes.find((m) => m.id === mid.id);
         ok(done.audio && done.audio.size > mid.recording.bytes && !done.recording, '녹음 파일 (끝낸 뒤 조각까지 합쳐짐)', { audio: done.audio, rec: done.recording });
+        eq(done.notes, '화면시험 메모: 성탄 순서지 확인', '녹음 중 적은 메모가 회의록에 저장됨');
         noErrors('회의록 녹음');
+      }],
+      ['회의록 직접 쓰기(예제): 결정 사항·진행 사항·업무 분장·다음에 결정할 것·회의 중 메모 칸이 있고, 회의 종류에 교역자회의·사무총회가 있다', async () => {
+        await go('/admin/minutes?ws=sample');
+        await clickText('직접 쓰기');
+        await page.waitForSelector('.dialog');
+        const labels = await page.evaluate(() => [...document.querySelectorAll('.dialog label')].map((l) => l.innerText.split('\n')[0].trim()));
+        for (const w of ['결정 사항', '진행 사항', '업무 분장 (누가 무엇을)', '다음에 결정할 것', '회의 중 메모']) ok(labels.some((l) => l.startsWith(w)), `칸: ${w}`, labels);
+        const opts = await page.evaluate(() => [...document.querySelectorAll('datalist#meetings option')].map((o) => o.value));
+        for (const w of ['교역자회의', '사무총회', '전체회의']) ok(opts.includes(w), `회의 종류: ${w}`, opts);
+        await clickText('취소', '.dialog button');
+        // 회의록 창이 닫혔는지 (따로 돌릴 때 함께 뜨는 새 버전 안내 창은 보지 않음)
+        await page.waitForFunction(() => ![...document.querySelectorAll('.dialog')].some((d) => d.innerText.includes('다음에 결정할 것')), { timeout: 3000 });
+        noErrors('회의록 직접 쓰기');
       }],
       ['주보(예제): 결과물 탭에서 인쇄용 주보를 열 수 있고, A4 가로 한 장으로 인쇄된다', async () => {
         const wk = await sampleWeek();

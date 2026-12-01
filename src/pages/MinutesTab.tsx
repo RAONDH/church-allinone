@@ -140,8 +140,8 @@ function MinutesView({ m, st, church, onClose, onEdit, reload }: { m: Minutes; s
           {err && <p className="alert err">{err}</p>}
           <div className="row between wrap">
             <div className="row wrap">
-              {m.transcript?.trim() && !(job && !job.error) && (
-                <button onClick={() => { if (!m.ai || confirm('AI가 녹취록으로 다시 정리합니다. 내용 정리·결정 사항·해야 할 일 칸을 새 결과로 바꿀까요?')) run('summarize', { overwrite: true }); }}>{m.ai ? 'AI로 다시 정리' : 'AI로 정리'}</button>
+              {(m.transcript?.trim() || m.notes?.trim()) && !(job && !job.error) && (
+                <button onClick={() => { if (!m.ai || confirm('AI가 녹취록·메모로 다시 정리합니다. 회의 내용·결정 사항·진행 사항·업무 분장·다음에 결정할 것 칸을 새 결과로 바꿀까요?')) run('summarize', { overwrite: true }); }}>{m.ai ? 'AI로 다시 정리' : 'AI로 정리'}</button>
               )}
               <label className="check small"><input type="checkbox" checked={withTranscript} onChange={(e) => setWithTranscript(e.target.checked)} />녹취록도 인쇄</label>
             </div>
@@ -173,7 +173,10 @@ export function MinutesDoc({ m, church, withTranscript = false, print = false }:
       <h3>회의 내용</h3>
       <div className="doc-body">{m.content || <span className="muted">아직 없습니다.</span>}</div>
       {m.decisions && <><h3>결정 사항</h3><div className="doc-body">{m.decisions}</div></>}
-      {m.todos && <><h3>해야 할 일</h3><div className="doc-body">{m.todos}</div></>}
+      {m.progress && <><h3>진행 사항</h3><div className="doc-body">{m.progress}</div></>}
+      {m.todos && <><h3>업무 분장 (누가 무엇을)</h3><div className="doc-body">{m.todos}</div></>}
+      {m.nextAgenda && <><h3>다음에 결정할 것</h3><div className="doc-body">{m.nextAgenda}</div></>}
+      {!print && m.notes?.trim() && <details className="transcript-box"><summary>회의 중 메모</summary><div className="doc-body">{m.notes}</div></details>}
       {!print && m.ai && <p className="muted small">AI 정리: {fmtTime(m.ai.at)} · {m.ai.via}. 녹취와 AI 정리는 틀릴 수 있으니 꼭 읽어 보고 고쳐 주세요.</p>}
       <div className="doc-sign"><span>회장 {m.chair} (인)</span><span>서기 {m.recorder} (인)</span></div>
       {withTranscript && m.transcript?.trim() && (print
@@ -189,6 +192,7 @@ function MinutesDialog({ m, types, onClose, reload, init }: { m: Minutes | null;
   const [f, setF] = useState({
     date: m?.date || ymd(new Date()), meeting: m?.meeting || types[0] || '회의', title: m?.title || '', place: m?.place || '', attendees: m?.attendees || '',
     content: m?.content ?? TEMPLATE, decisions: m?.decisions || '', todos: m?.todos || '', transcript: m?.transcript || '',
+    progress: m?.progress || '', nextAgenda: m?.nextAgenda || '', notes: m?.notes || '',
     chair: m?.chair || ov?.church?.pastor || '', recorder: m?.recorder || '', ...init,
   });
   const [err, setErr] = useState('');
@@ -214,7 +218,10 @@ function MinutesDialog({ m, types, onClose, reload, init }: { m: Minutes | null;
           <label className="span2">참석자<input value={f.attendees} onChange={set('attendees')} placeholder="이름을 쉼표로" /></label>
           <label className="span2">회의 내용<textarea rows={9} value={f.content} onChange={set('content')} /></label>
           <label className="span2">결정 사항<textarea rows={4} value={f.decisions} onChange={set('decisions')} placeholder="1. …" /></label>
-          <label className="span2">해야 할 일<textarea rows={3} value={f.todos} onChange={set('todos')} placeholder="- [담당자] 할 일 (기한)" /></label>
+          <label className="span2">진행 사항<textarea rows={3} value={f.progress} onChange={set('progress')} placeholder="- 보고된 일·진행 중인 일" /></label>
+          <label className="span2">업무 분장 (누가 무엇을)<textarea rows={3} value={f.todos} onChange={set('todos')} placeholder="- [담당자] 할 일 (기한)" /></label>
+          <label className="span2">다음에 결정할 것<textarea rows={2} value={f.nextAgenda} onChange={set('nextAgenda')} placeholder="1. 다음 회의로 미룬 안건" /></label>
+          <label className="span2">회의 중 메모 <span className="muted small">(AI로 정리할 때 함께 참고합니다)</span><textarea rows={3} value={f.notes} onChange={set('notes')} /></label>
           <label className="span2">전체 녹취록 <span className="muted small">(클로바노트 등에서 받은 녹취록 글을 붙여 넣어도 AI로 정리할 수 있습니다)</span><textarea rows={5} value={f.transcript} onChange={set('transcript')} /></label>
           <label>서기<input value={f.recorder} onChange={set('recorder')} /></label>
         </div>
@@ -240,6 +247,16 @@ function RecorderDialog({ types, st, onSetup, onClose, reload }: { types: string
   const [err, setErr] = useState('');
   const [auto, setAuto] = useState(true);
   const [text, setText] = useState('');
+  const [notes, setNotes] = useState('');   // 녹음하면서 적는 메모 (AI 정리 때 함께 참고)
+  const notesRef = useRef('');
+  notesRef.current = notes;
+  // 녹음 중 메모는 쓰다가 2초 멈추면 저장 (창이 닫혀도 남게)
+  useEffect(() => {
+    if (mode !== 'recording' || !mRef.current) return;
+    const id = mRef.current;
+    const t = setTimeout(() => { api(`${base}/minutes/${id}/notes`, { method: 'PUT', body: { notes } }).catch(() => {}); }, 2000);
+    return () => clearTimeout(t);
+  }, [notes, mode, base]);
   const recRef = useRef<Recorder | null>(null);
   // 붙여 넣은 녹취록·적어 둔 참석자가 있으면 바깥을 눌러 닫기 전에 묻는다 (다 보낸 뒤에는 묻지 않음)
   const g = useGuardedClose(onClose, () => mode !== 'done' && !!(text.trim() || info.attendees.trim() || info.title.trim()));
@@ -325,8 +342,11 @@ function RecorderDialog({ types, st, onSetup, onClose, reload }: { types: string
       if (queue.current.length) throw new Error('녹음 일부를 저장하지 못했습니다. 라온 교회 올인원이 켜져 있는지 확인한 뒤, 회의록 목록의 "저장된 녹음으로 마무리"를 눌러 주세요.');
       await api(`${base}/minutes/${id}/rec/finish`, { method: 'POST' });
       await api(`${base}/minutes/${id}`, { method: 'PUT', body: { ...info, content: '' } });   // 녹음 중에 고친 회의 이름·참석자
+      if (notesRef.current.trim()) await api(`${base}/minutes/${id}/notes`, { method: 'PUT', body: { notes: notesRef.current } });   // 녹음하며 적은 메모
       mRef.current = '';
+      // 녹음 끝 → 바로 초안: 이 맥에서 받아 적고(Whisper) 이어서 AI가 정리. 녹취 준비가 안 됐으면 메모만으로라도 정리
       if (ready) { setMsg('녹취를 시작했습니다…'); await api(`${base}/minutes/${id}/transcribe`, { method: 'POST', body: { auto } }); }
+      else if (auto && notesRef.current.trim()) await api(`${base}/minutes/${id}/summarize`, { method: 'POST', body: {} }).catch(() => {});
       await reload();
       setMode('done');
       setMsg(ready ? `녹취를 시작했습니다. 회의록 목록에서 진행 상황이 보이고, 끝나면 ${auto ? 'AI가 이어서 정리합니다' : '녹취록이 들어갑니다'}. 이 창은 닫아도 됩니다.` : '녹음 파일을 회의록에 저장했습니다. 녹취 준비를 마친 뒤 회의록을 열어 "녹취하고 AI로 정리"를 누르세요.');
@@ -391,6 +411,7 @@ function RecorderDialog({ types, st, onSetup, onClose, reload }: { types: string
             <div className="rec-meter"><div style={{ width: `${Math.min(100, level * 300)}%` }} /></div>
             <p className="muted small">{paused ? '잠시 멈춤' : '녹음 중입니다.'} 30초마다 저장합니다{savedSecs ? ` (지금까지 ${clock(savedSecs)} 저장됨)` : ''}. 창이 닫혀도 저장된 데까지는 회의록에 남습니다. 컴퓨터가 잠자기에 들어가지 않게 해 주세요.</p>
             {lag && <p className="alert warn small">저장이 잠시 밀렸습니다. 녹음은 계속되고, 다시 연결되면 이어서 저장합니다.</p>}
+            <label className="rec-notes">회의 중 메모 <span className="muted small">(녹음 끝내면 AI가 정리할 때 함께 참고합니다)</span><textarea rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="예: 성탄 발표회 날짜 다시 확인, 난방기 견적 2곳" /></label>
             <div className="row">
               <button onClick={() => { if (paused) recRef.current?.resume(); else recRef.current?.pause(); setPaused(!paused); }}>{paused ? '계속 녹음' : '잠시 멈춤'}</button>
               <button className="primary" onClick={stop}>녹음 끝내기</button>

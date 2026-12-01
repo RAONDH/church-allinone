@@ -122,7 +122,7 @@ function Ledger({ data, members, reload }: { data: FinanceData; members: Member[
         </div>
       </div>
 
-      {adding && <EntryForm data={data} members={members} onSaved={reload} />}
+      {adding && <EntryForm data={data} members={members} onSaved={reload} onAdded={(d) => { if (d.slice(0, 7) !== month) setMonth(d.slice(0, 7)); }} />}
 
       <div className="card">
         <div className="row between">
@@ -174,7 +174,8 @@ async function askCategory(base: string, type: 'income' | 'expense', fund: Fund,
   catch (e: any) { if (/이미 있습니다/.test(e.message)) return name; alert(e.message); return ''; }
 }
 
-function EntryForm({ data, members, onSaved }: { data: FinanceData; members: Member[]; onSaved: () => Promise<void> }) {
+/** onAdded: 넣은 기록의 날짜 (월초에 지난달 마지막 주일 헌금을 넣어도 그 달 장부로 옮겨 보이게) */
+function EntryForm({ data, members, onSaved, onAdded }: { data: FinanceData; members: Member[]; onSaved: () => Promise<void>; onAdded?: (date: string) => void }) {
   const { base } = useApp();
   const first = (): Row => ({ date: lastSunday(ymd(new Date())), type: 'income', fund: '일반재정', category: cats(data.settings, 'income', '일반재정')[0] || '', name: '', amount: '', note: '' });
   // 적던 줄은 이 컴퓨터에 잠시 보관한다: 입력 창을 닫거나 다른 탭에 다녀와도, 실수로 창을 닫아도 다시 나온다
@@ -208,6 +209,8 @@ function EntryForm({ data, members, onSaved }: { data: FinanceData; members: Mem
     try {
       const r = await api<{ added: Tx[] }>(`${base}/finance/tx`, { method: 'POST', body: { rows: filled.map((x) => ({ ...x, amount: parseWon(x.amount) })) } });
       await onSaved();
+      const last = [...r.added].sort((a, b) => b.date.localeCompare(a.date))[0];
+      if (last) onAdded?.(last.date);
       const p = rows[rows.length - 1];
       // 금액을 읽지 못한 줄은 지우지 않고 남긴다 (예전에는 함께 지워져 헌금 기록이 사라졌다)
       setRows(bad.length ? bad : [{ ...p, name: '', amount: '', note: '' }]);

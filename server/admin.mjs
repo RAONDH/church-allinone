@@ -18,7 +18,13 @@ const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() +
 const str = (v, n = 200) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, n);
 export const EVENT_KINDS = ['예배', '행사', '회의', '교육', '심방', '기타'];
 export const CERT_TYPES = ['교인증명서', '세례증명서'];
-export const DEFAULT_MEETINGS = ['당회', '제직회', '공동의회', '운영위원회', '구역장 모임', '교사 회의'];
+export const DEFAULT_MEETINGS = ['당회', '제직회', '공동의회', '사무총회', '교사회의', '전체회의', '교역자회의', '운영위원회', '구역장 모임'];
+// 이미 쓰던 교회 목록에 한 번만 더할 새 회의 종류 (목사님이 지운 이름을 다시 넣지 않게 한 번만)
+export const NEW_MEETINGS_V2 = ['사무총회', '교사회의', '전체회의', '교역자회의'];
+export function addNewMeetings(list) {
+  const has = (n) => list.includes(n) || (n === '교사회의' && list.includes('교사 회의'));
+  return [...list, ...NEW_MEETINGS_V2.filter((n) => !has(n))];
+}
 const bad = (msg) => Object.assign(new Error(msg), { code: 400 });
 
 export function cleanEvent(b) {
@@ -40,6 +46,7 @@ export function cleanMinutes(b) {
   return {
     date, meeting, title: str(b.title, 100).trim(), place: str(b.place, 80).trim(), attendees: str(b.attendees, 1000),
     content: str(b.content, 30000), decisions: str(b.decisions, 10000), todos: str(b.todos, 10000), transcript: str(b.transcript, 500000),
+    progress: str(b.progress, 10000), nextAgenda: str(b.nextAgenda, 10000), notes: str(b.notes, 20000),
     chair: str(b.chair, 30).trim(), recorder: str(b.recorder, 30).trim(),
   };
 }
@@ -113,6 +120,7 @@ export async function adminApi({ sub, req, res, db, save, body, send, HttpError,
   db.events ??= {}; db.minutes ??= {}; db.certs ??= {};
   if (db.gcal) { db.gcals = [{ id: uid(), color: '#1a73e8', ...db.gcal }]; delete db.gcal; }   // 예전 한 개 연결 → 목록으로
   db.gcals ??= []; db.meetingTypes ??= [...DEFAULT_MEETINGS];
+  if (!db.meetingTypesV2) { db.meetingTypes = addNewMeetings(db.meetingTypes); db.meetingTypesV2 = true; }
   db.serve ??= { roles: DEFAULT_SERVE_ROLES.map((r) => ({ ...r, pool: [] })), plan: {} };
   const wrap = (fn) => { try { return fn(); } catch (e) { throw e.code === 400 ? new HttpError(400, e.message) : e; } };
   // 일정·회의록은 같은 방식 (만들기·고치기·지우기)
@@ -240,6 +248,15 @@ export async function adminApi({ sub, req, res, db, save, body, send, HttpError,
   if (sub === '/stt/engine' && req.method === 'POST') { wrap(() => installEngine()); send(res, 200, { ok: true }); return true; }
 
   const getM = (id) => { const m = db.minutes[id]; if (!m) throw new HttpError(404, '회의록을 찾을 수 없습니다.'); return m; };
+  // 녹음하면서 적은 메모만 저장 (다른 칸은 건드리지 않음). AI 정리 때 함께 참고한다
+  if ((q = s(/^\/minutes\/([a-f0-9]+)\/notes$/)) && req.method === 'PUT') {
+    const m = getM(q[1]);
+    const b = await body(req);
+    m.notes = str(b.notes, 20000); m.updatedAt = Date.now();
+    await save();
+    send(res, 200, { item: m });
+    return true;
+  }
   if ((q = s(/^\/minutes\/([a-f0-9]+)\/audio$/))) {
     const m = getM(q[1]);
     if (req.method === 'POST') {
@@ -335,7 +352,8 @@ export async function adminApi({ sub, req, res, db, save, body, send, HttpError,
     const wantAi = what === 'summarize' || b.auto;
     if (!sample && wantAi) {
       const st = await aiStatus(true);
-      provider = PROVIDERS.includes(b.provider) && st[b.provider]?.loggedIn ? b.provider : st.provider;
+      // 고른 AI가 있으면 그것, 아니면 Claude 구독이 로그인되어 있으면 Claude (회의록 초안은 Claude 구독으로 — 목사님 요구), 그다음 연결된 AI
+      provider = PROVIDERS.includes(b.provider) && st[b.provider]?.loggedIn ? b.provider : st.claude?.loggedIn ? 'claude' : st.provider;
       if (!provider && what === 'summarize') throw new HttpError(400, '연결된 AI가 없습니다. Claude Code(claude)·Codex(codex login)에 로그인하거나, 설정 > AI 연결에서 제미나이 API 키를 넣어 주세요.');
     }
     if (what === 'transcribe' && !sample) {
@@ -344,7 +362,7 @@ export async function adminApi({ sub, req, res, db, save, body, send, HttpError,
       if (!Object.values(st.models).some((x) => x.ready)) throw new HttpError(400, '녹취 모델이 없습니다. "녹취 준비"에서 모델을 받아 주세요.');
       if (!audioFile(m) || !fs.existsSync(audioFile(m))) throw new HttpError(400, '녹음 파일이 없습니다.');
     }
-    if (what === 'summarize' && !(m.transcript || '').trim()) throw new HttpError(400, '녹취록이 비어 있습니다. 녹취를 하거나 녹취록 글을 붙여 넣어 주세요.');
+    if (what === 'summarize' && !(m.transcript || '').trim() && !(m.notes || '').trim()) throw new HttpError(400, '녹취록과 메모가 비어 있습니다. 녹취를 하거나 녹취록 글·메모를 넣어 주세요.');
     const job = { stage: what, progress: 0, startedAt: Date.now(), error: '', label: provider === 'sample' ? '예제' : LABELS[provider] || '' };
     mJobs.set(key, job);
     (async () => {
@@ -362,7 +380,7 @@ export async function adminApi({ sub, req, res, db, save, body, send, HttpError,
         let out;
         if (sample) { await new Promise((ok) => setTimeout(ok, 1200)); out = sampleMinutes(); }
         else {
-          const { system, prompt } = minutesPrompt({ church: db.church?.name || '', meeting: m.meeting, date: m.date, attendees: m.attendees, transcript: m.transcript.slice(0, 200000) });
+          const { system, prompt } = minutesPrompt({ church: db.church?.name || '', meeting: m.meeting, date: m.date, attendees: m.attendees, transcript: String(m.transcript || '').slice(0, 200000), notes: String(m.notes || '').slice(0, 20000) });
           out = parseMinutesJson(await generate(provider, system, prompt));
         }
         if (!db.minutes[m.id]) return;
@@ -372,6 +390,8 @@ export async function adminApi({ sub, req, res, db, save, body, send, HttpError,
           content: blankish(m.content) || b.overwrite ? out.content : m.content,
           decisions: !m.decisions?.trim() || b.overwrite ? out.decisions : m.decisions,
           todos: !m.todos?.trim() || b.overwrite ? out.todos : m.todos,
+          progress: !m.progress?.trim() || b.overwrite ? out.progress : m.progress,
+          nextAgenda: !m.nextAgenda?.trim() || b.overwrite ? out.nextAgenda : m.nextAgenda,
           title: m.title || out.title, attendees: m.attendees || out.attendees,
           ai: { at: Date.now(), via: job.label }, updatedAt: Date.now(),
         });

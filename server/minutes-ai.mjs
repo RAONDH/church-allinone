@@ -1,4 +1,4 @@
-// 회의 녹취록 → 회의록 정리 (내용 정리 · 결정 사항 · 해야 할 일). 로그인된 AI 구독(Claude·ChatGPT)으로 만든다.
+// 회의 녹취록(+회의 중 메모) → 회의록 정리: 내용 정리 · 결정 사항 · 진행 사항 · 업무 분장 · 다음에 결정할 것. 로그인된 AI 구독(Claude 우선)으로 만든다.
 export function minutesPrompt(ctx) {
   const system = `당신은 한국 교회의 회의록 서기입니다. 회의 녹취록을 읽고 회의록을 정리합니다.
 
@@ -6,14 +6,18 @@ export function minutesPrompt(ctx) {
 - 녹취록에 있는 내용만 씁니다. 없는 결정·숫자·이름·날짜를 지어내지 않습니다.
 - 녹취는 음성 인식이라 틀린 글자가 있을 수 있습니다. 문맥상 분명한 것(교회 용어, 직분, 이름)은 바로잡고, 애매한 것은 그대로 두거나 "(확인 필요)"를 붙입니다.
 - 결정 사항은 회의에서 실제로 정해진 것만 씁니다. 의견만 나온 것은 내용 정리에 넣습니다.
-- 해야 할 일은 누가·무엇을·언제까지를 녹취록에서 찾아 씁니다. 모르면 빈 글자("")로 둡니다.
+- 진행 사항은 보고된 일·진행 중인 일·논의 요지를 씁니다(결정되지 않은 것).
+- 업무 분장은 누가·무엇을·언제까지를 녹취록에서 찾아 씁니다. 모르면 빈 글자("")로 둡니다.
+- 다음에 결정할 것은 결론 없이 다음 회의로 미룬 안건만 씁니다.
+- [회의 중 메모]가 있으면 함께 참고합니다. 메모와 녹취록이 다르면 녹취록을 따르고, 메모 내용은 "(메모: …)"로 덧붙입니다. 녹취록이 없으면 메모만으로 정리합니다.
 - 존댓말 회의록 문체(…하기로 함, …보고함)로 씁니다. 한국어로 씁니다.
 
 [출력]
 다른 설명 없이 JSON 하나만 출력합니다. 형식:
-{"title": "회의 제목(짧게)", "summary": "회의 내용 정리. 안건별로 '1. 안건 이름' 줄 아래 '  - 요점' 줄들. 보고 사항·논의 요지 포함.", "decisions": ["결정 사항 한 줄", "..."], "todos": [{"who": "담당자", "what": "할 일", "when": "기한"}], "attendees": "녹취록에서 확인되는 참석자(없으면 빈 글자)"}`;
+{"title": "회의 제목(짧게)", "summary": "회의 내용 정리. 안건별로 '1. 안건 이름' 줄 아래 '  - 요점' 줄들. 보고 사항·논의 요지 포함.", "decisions": ["결정 사항 한 줄", "..."], "progress": ["진행 사항 한 줄", "..."], "todos": [{"who": "담당자", "what": "할 일", "when": "기한"}], "nextAgenda": ["다음에 결정할 안건 한 줄", "..."], "attendees": "녹취록에서 확인되는 참석자(없으면 빈 글자)"}`;
   const head = [ctx.church && `교회: ${ctx.church}`, `회의: ${ctx.meeting}`, `날짜: ${ctx.date}`, ctx.attendees && `참석자(입력): ${ctx.attendees}`].filter(Boolean).join('\n');
-  return { system, prompt: `${head}\n\n[녹취록]\n${ctx.transcript}` };
+  const notes = String(ctx.notes || '').trim();
+  return { system, prompt: `${head}${notes ? `\n\n[회의 중 메모]\n${notes}` : ''}\n\n[녹취록]\n${String(ctx.transcript || '').trim() || '(녹취록 없음 — 메모만으로 정리)'}` };
 }
 
 export function parseMinutesJson(text) {
@@ -27,6 +31,8 @@ export function parseMinutesJson(text) {
     title: String(j.title ?? '').trim().slice(0, 100),
     content: String(j.summary ?? '').trim().slice(0, 30000),
     decisions: list(j.decisions).map((x, i) => `${i + 1}. ${x.replace(/^\d+[.)]\s*/, '')}`).join('\n'),
+    progress: list(j.progress).map((x) => `- ${x.replace(/^[-•]\s*/, '')}`).join('\n'),
+    nextAgenda: list(j.nextAgenda).map((x, i) => `${i + 1}. ${x.replace(/^\d+[.)]\s*/, '')}`).join('\n'),
     todos: todos.map((t) => `- ${t.who ? `[${t.who}] ` : ''}${t.what}${t.when ? ` (${t.when})` : ''}`).join('\n'),
     attendees: String(j.attendees ?? '').trim().slice(0, 1000),
   };
@@ -45,6 +51,8 @@ export function sampleMinutes() {
     title: '11월 정기 제직회 (예제)',
     summary: '1. 개회 기도 (김믿음 장로)\n2. 지난 회의록 낭독 및 채택 (서기 박소망 집사)\n3. 재정 보고\n  - 10월 일반재정 수입 720만 원, 지출 250만 원\n4. 성탄 발표회\n  - 12월 20일 주일 오후로 정함\n5. 난방기 점검\n6. 내년 예산안: 다음 제직회에서 다시 논의\n7. 폐회 기도 (담임목사)',
     decisions: ['성탄 발표회는 12월 20일 주일 오후에 한다.', '난방기 점검을 이번 달 안에 맡긴다.'],
+    progress: ['10월 재정 보고: 일반재정 수입 720만 원, 지출 250만 원', '지난 회의록을 낭독하고 그대로 받음'],
+    nextAgenda: ['내년 예산안 (다음 제직회)'],
     todos: [{ who: '이은혜 권사, 최기쁨 집사', what: '성탄 발표회 순서지 만들기', when: '12월 6일' }, { who: '박소망 집사', what: '난방기 점검 업체 연락', when: '이번 달 안' }],
     attendees: '',
   }));
