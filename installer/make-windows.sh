@@ -32,6 +32,7 @@ cd "$HUB"
 npx vite build >/dev/null
 mkdir -p "$ROOT/hub"
 cp -R server dist apps.json package.json "$ROOT/hub/"
+cp LICENSE "$ROOT/LICENSE.txt"   # 사용 허가 (MIT)
 
 if [ -d "$PF" ]; then
   echo "▶ PraiseFlow (화면 빌드)"

@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { api, ApiError } from './lib/api';
 import { installDialogA11y } from './lib/a11y';
+import { NOTICE_DATA, NOTICE_DUTY } from './lib/notice';
 import { SideMenu, TopLine } from './pages/SideMenu';
 import Recovery from './pages/Recovery';
 import type { AppInfo, Overview, Ws } from './lib/types';
@@ -148,6 +149,7 @@ function Setup() {
           <button onClick={() => setWs('sample')}>예제 열기</button>
         </div>
       </div>
+      <p className="muted small setup-notice">{NOTICE_DATA} {NOTICE_DUTY} <a href="/guide#terms">자료와 책임</a></p>
     </div>
   );
 }

@@ -240,6 +240,24 @@ export async function runUi() {
         await waitText('화면시험헌금자');
         noErrors('재정');
       }],
+      ['자료와 책임: 처음 설정 화면과 사용설명서에 "자료는 교회 컴퓨터에만, 만든 사람은 보관하지 않음·책임지지 않음" 안내가 보인다', async () => {
+        const h2 = await startHub({ name: 'ui-terms' });   // 교회를 아직 만들지 않은 새 서버
+        const p2 = await browser.newPage();
+        const errs = [];
+        p2.on('pageerror', (e) => errs.push(String(e.message)));
+        try {
+          await p2.goto(`${h2.base}/?ws=real`, { waitUntil: 'networkidle0' });
+          await p2.waitForFunction(() => document.body.innerText.includes('우리 교회로 시작하기'), { timeout: 10000 }).catch(() => { throw new Error('처음 설정 화면이 나오지 않았습니다'); });
+          const setup = await p2.evaluate(() => document.body.innerText);
+          for (const w of ['만든 사람은 어떤 교회 자료도 받거나 보관하지 않습니다', '책임지지 않습니다']) has(setup, w, '처음 설정 화면 안내');
+          await p2.evaluate(() => [...document.querySelectorAll('a')].find((a) => a.innerText.includes('자료와 책임'))?.click());
+          await p2.waitForFunction(() => document.querySelector('#terms'), { timeout: 10000 }).catch(() => { throw new Error('[자료와 책임]을 눌러도 사용설명서의 그 부분이 나오지 않았습니다'); });
+          const terms = await p2.evaluate(() => document.querySelector('#terms').innerText);
+          for (const w of ['만든 사람은 어떤 교회 자료도 받거나 보관하지 않습니다', '책임지지 않습니다', 'MIT']) has(terms, w, '사용설명서 자료와 책임');
+          has(await p2.evaluate(() => document.querySelector('.toc').innerText), '자료와 책임', '사용설명서 차례');
+          eq(errs, [], '화면 오류');
+        } finally { await p2.close(); await h2.stop(); }
+      }],
       ['화면 폭: 내용이 적은 화면(기록 없는 달 장부)도 본문이 오른쪽 화면 폭을 다 쓴다 (가운데 좁게 줄지 않음)', async () => {
         await go('/finance/ledger?ws=sample');
         for (let i = 0; i < 24 && !(await page.evaluate(() => document.body.innerText.includes('이 달에는 기록이 없습니다'))); i++) {

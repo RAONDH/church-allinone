@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { NOTICE_DATA, NOTICE_DUTY } from '../lib/notice';
 
 const TOC = [
   ['start', '처음 시작하기'],
@@ -17,6 +18,7 @@ const TOC = [
   ['install', '설치와 업데이트 (맥·윈도우)'],
   ['faq', '자주 묻는 질문'],
   ['contact', '문의하기'],
+  ['terms', '자료와 책임'],
 ] as const;
 
 // 화면 사진 (예제 자료로 찍음). 누르면 크게 보기
@@ -305,6 +307,13 @@ export default function Guide() {
         <p>쓰시다가 안 되는 것이 있거나, 이런 기능이 있었으면 좋겠다는 생각이 드시면 언제든 알려 주세요.</p>
         <p><a className="btn kakao" href="https://open.kakao.com/o/gSkET2Wi" target="_blank" rel="noopener">💬 카카오 오픈채팅으로 문의하기</a></p>
         <p className="muted small">회원 가입 없이 카카오톡으로 바로 이야기할 수 있습니다.</p>
+      </div>
+
+      <div className="card" id="terms">
+        <h2>16. 자료와 책임</h2>
+        <p>{NOTICE_DATA}</p>
+        <p>{NOTICE_DUTY}</p>
+        <p className="muted small">사용 허가: MIT 허가 — 누구나 무료로 쓰고, 고치고, 나눌 수 있습니다. 자세한 것은 설치 폴더의 <code>LICENSE</code> 파일을 보세요.</p>
       </div>
 
     </section>

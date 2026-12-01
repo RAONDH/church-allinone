@@ -24,6 +24,14 @@ describe('배포 스크립트', () => {
       expect({ f, stops: /tests\/run\.js[^\n]*\|\|[^\n]*exit 1/.test(s) }).toEqual({ f, stops: true });
     }
   });
+  it('사용 허가(MIT LICENSE)가 있고, 맥·윈도우 설치 묶음에 함께 들어간다', () => {
+    const lic = fs.readFileSync(path.join(HUB, 'LICENSE'), 'utf8');
+    expect({ mit: lic.startsWith('MIT License'), asIs: lic.includes('AS IS') }).toEqual({ mit: true, asIs: true });
+    expect(sh('make-windows.sh')).toContain('cp LICENSE "$ROOT/LICENSE.txt"');
+    const rsync = sh('make-package.sh').split('\n').find((l) => l.includes('"$HUB/"')) || '';
+    expect({ rsync: !!rsync, excludesLicense: /exclude[^\n]*LICENSE/.test(rsync) }).toEqual({ rsync: true, excludesLicense: false });
+    expect(fs.readFileSync(path.join(HUB, 'README.md'), 'utf8')).toContain('## 사용 허가와 책임');
+  });
   it('릴리스 스크립트는 확인값 목록에 서명하고, 올리기 전에 서명을 다시 확인한다', () => {
     const s = sh('make-release.sh');
     expect(s.indexOf('signing.mjs" sign')).toBeGreaterThan(s.indexOf('SHA256SUMS.txt'));
