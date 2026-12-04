@@ -68,6 +68,8 @@ export async function runUi() {
   page.on('dialog', (d) => { dialogsSeen.push(d.message()); (dialogPlan.length ? dialogPlan.shift() : true) ? d.accept(d.type() === 'prompt' ? d.defaultValue() : undefined) : d.dismiss(); });   // 입력 창은 처음 값 그대로 [확인]
   const U = (p) => `${hub.base}${p}`;
   const go = async (p) => { await page.goto(U(p), { waitUntil: 'networkidle0' }); };
+  // 종이 주보(2단·4면) 화면을 보는 점검: 종이 주보는 고정 정보에서 켠 교회에만 보인다
+  const paperOn = async () => hub.put('/api/ws/sample/bulletin', { ...(await hub.get('/api/ws/sample/bulletin')).data, paper: true });
   const waitText = (t, timeout = 10000) => page.waitForFunction((x) => document.body.innerText.includes(x), { timeout }, t).catch(() => { throw new Error(`화면에 "${t}" 이(가) 나오지 않았습니다`); });
   const clickText = async (t, sel = 'button, a, label') => {
     const okd = await page.evaluate((text, s) => {
@@ -501,6 +503,28 @@ export async function runUi() {
           noErrors('종이 주보 켜기');
         } finally { await hub.put('/api/ws/sample/bulletin', before); }
       }],
+      ['주보 편집(예제): 종이 주보를 켜지 않으면 편집 창이 휴대폰 미리보기로 열리고(분량 막대 없음), 미리보기의 칸을 누르면 그 자리에서 글을 고칠 수 있다', async () => {
+        const wk = await sampleWeek();
+        const before = (await hub.get('/api/ws/sample/bulletin')).data;
+        try {
+          await hub.put('/api/ws/sample/bulletin', { ...before, paper: false });
+          await go(`/week/${wk}/outputs?ws=sample`);
+          await clickText('주보 편집 (배치·글 고치기)');
+          await waitText('주보 편집 ·');
+          const fmts = await page.evaluate(() => document.querySelector('.dialog [aria-label="주보 모양"]')?.innerText || '');
+          has(fmts, '휴대폰', '모양 고르기에 휴대폰');
+          for (const w of ['2단 인쇄용', '접는 4면']) ok(!fmts.includes(w), `종이 주보를 켜지 않으면 ${w} 고르기는 숨김`, fmts);
+          const fr = await (await page.waitForSelector('.bul-preview.bul-mobile iframe')).contentFrame();
+          await fr.waitForSelector('main.m section[data-b]', { timeout: 10000 });
+          has(await page.$eval('.bul-preview.bul-mobile iframe', (x) => x.getAttribute('src')), 'format=mobile', '휴대폰 주보 미리보기');
+          ok(!(await page.$('.bul-fit')), '휴대폰 미리보기에는 종이 분량 막대가 없음');
+          const sec = await fr.$('section[data-b="ann"]') || await fr.$('section[data-b]');
+          await sec.click();
+          await page.waitForSelector('.bul-inline', { timeout: 5000 }).catch(() => { throw new Error('휴대폰 미리보기에서 칸을 눌러도 글 고치기 상자가 열리지 않았습니다'); });
+          ok(await page.$('.bul-inline textarea'), '그 자리에 글 상자');
+          noErrors('주보 편집 휴대폰 미리보기');
+        } finally { await hub.put('/api/ws/sample/bulletin', before); }
+      }],
       ['주보(예제): 결과물 탭에서 인쇄용 주보를 열 수 있고, A4 가로 한 장으로 인쇄된다', async () => {
         const wk = await sampleWeek();
         await hub.put('/api/ws/sample/bulletin', { ...(await hub.get('/api/ws/sample/bulletin')).data, paper: true });   // 종이 주보 단추는 켠 교회에만 보임
@@ -538,6 +562,7 @@ export async function runUi() {
         noErrors('접는 4면 주보');
       }],
       ['주보 편집(예제): 교회 소식 글을 고쳐 저장하면 미리보기에 나오고, 4면에서 자리를 바꾸면 그 면으로 옮겨지며, 되돌리면 처음대로', async () => {
+        await paperOn();
         const wk = await sampleWeek();
         await go(`/week/${wk}/outputs?ws=sample`);
         await clickText('주보 편집 (배치·글 고치기)');
@@ -905,6 +930,7 @@ export async function runUi() {
         noErrors('주보 편집 저장 안 한 글');
       }],
       ['주보 분량(예제): 편집 창에 단·면마다 여유·넘침이 나오고, 저장하지 않은 긴 글도 미리보기에 바로 반영해 넘치는 칸에 ‘잘림’을 붙인다', async () => {
+        await paperOn();
         const wk = await sampleWeek();
         await go(`/week/${wk}/outputs?ws=sample`);
         await clickText('주보 편집 (배치·글 고치기)');
@@ -987,6 +1013,7 @@ export async function runUi() {
         noErrors('준비함 주보');
       }],
       ['주보 끌어 옮기기·바로 고치기(예제): 편집 창 미리보기에서 칸을 끌어 다른 단의 맨 위로 옮기면 배치가 저장되고, 칸을 누르면 그 자리에 글 상자가 떠서 고쳐 저장되며, 칸 글자 크기를 바꾸면 주보에 반영된다', async () => {
+        await paperOn();
         const wk = await sampleWeek();
         const S = '/api/ws/sample';
         const settings = (await hub.get(`${S}/bulletin`)).data;
@@ -1051,6 +1078,7 @@ export async function runUi() {
         noErrors('주보 끌어 옮기기');
       }],
       ['주보 표지 사진(예제): 고정 정보에서 표지 사진을 넣고 저장하면 접는 4면 표지 전체를 사진이 덮고 글자는 흰색으로 얹히며, 2단 맨 위에도 사진 띠가 들어가고 넘치지 않는다', async () => {
+        await paperOn();
         const wk = await sampleWeek();
         const S = '/api/ws/sample';
         const settings = (await hub.get(`${S}/bulletin`)).data;
@@ -1089,6 +1117,7 @@ export async function runUi() {
         noErrors('주보 표지 사진');
       }],
       ['주보 사진(예제): 주보 편집의 사진·포스터 칸에서 사진 파일을 고르면 크기를 줄여 올리고 미리보기에 나오며, 빼면 사라진다', async () => {
+        await paperOn();
         const wk = await sampleWeek();
         const png = path.join(files, '행사사진.png');
         fs.writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'));
@@ -1113,6 +1142,7 @@ export async function runUi() {
         noErrors('주보 사진');
       }],
       ['주보 사진 여러 장(예제): 사진·포스터 칸에서 사진 세 장을 한 번에 고르면 모두 들어가 미리보기에 격자로 나오고, ← 로 순서를 바꾸고 한 장만 뺄 수 있다', async () => {
+        await paperOn();
         const wk = await sampleWeek();
         const B = `/api/ws/sample/weeks/${wk}/bulletin`;
         // 화면이 사진을 줄여 다시 저장하므로, 색이 서로 다른 사진 세 장을 만든다

@@ -7,6 +7,7 @@ import { api } from '../lib/api';
 import type { Week } from '../lib/types';
 import { UNSAVED_MSG, useGuardedClose } from '../lib/guard';
 import { shrinkImage } from '../lib/image';
+import MobilePreview from './BulletinMobilePreview';
 
 export type BlockSize = 's' | 'n' | 'l' | 'xl';
 export interface LayoutItem { id: string; on: boolean; col: 'L' | 'R'; face: 2 | 3 | 4; size: BlockSize }
@@ -16,7 +17,7 @@ interface Block { id: string; title: string; locked: boolean; auto: string; text
 const PHOTO_MAX = 6;   // server/bulletin.mjs 의 PHOTO_MAX 와 같게
 const photoIds = (b?: Block) => (b?.imgs?.length ? b.imgs : b?.img ? [b.img] : []);
 interface Settings { layout: LayoutItem[]; [k: string]: any }
-type Fmt = 'print' | 'fold4';
+type Fmt = 'mobile' | 'print' | 'fold4';
 /** 주보 화면이 재서 알려 주는 단·면마다의 분량 (server/bulletin.mjs 의 fitScript) */
 export interface FitPart { name: string; key: string; pct: number | null; status: 'ok' | 'near' | 'over'; lines: number; cut: string[] }
 
@@ -24,7 +25,9 @@ export default function BulletinEditor({ week, onClose }: { week: Week; onClose:
   const { base } = useApp();
   const [s, setS] = useState<Settings | null>(null);
   const [blocks, setBlocks] = useState<Block[]>([]);
-  const [fmt, setFmt] = useState<Fmt>('print');
+  const [fmt, setFmt] = useState<Fmt>('mobile');   // 휴대폰 주보가 기본. 종이 주보를 켠 교회는 처음에 2단 인쇄용으로
+  const fmtChosen = useRef(false);
+  useEffect(() => { if (s && !fmtChosen.current) { fmtChosen.current = true; if (s.paper === true) setFmt('print'); } }, [s]);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [err, setErr] = useState('');
@@ -178,8 +181,9 @@ export default function BulletinEditor({ week, onClose }: { week: Week; onClose:
       <div className="row wrap" style={{ alignItems: 'center' }}>
         <h2 className="grow" style={{ margin: 0 }}>주보 편집 · {week.date}</h2>
         <div className="ws-toggle" role="group" aria-label="주보 모양">
-          <button className={fmt === 'print' ? 'on' : ''} onClick={() => setFmt('print')}>2단 인쇄용</button>
-          <button className={fmt === 'fold4' ? 'on' : ''} onClick={() => setFmt('fold4')}>접는 4면</button>
+          <button className={fmt === 'mobile' ? 'on' : ''} onClick={() => setFmt('mobile')}>휴대폰</button>
+          {s?.paper === true && <button className={fmt === 'print' ? 'on' : ''} onClick={() => setFmt('print')}>2단 인쇄용</button>}
+          {s?.paper === true && <button className={fmt === 'fold4' ? 'on' : ''} onClick={() => setFmt('fold4')}>접는 4면</button>}
         </div>
         <button onClick={g.close}>닫기</button>
       </div>
@@ -199,8 +203,8 @@ export default function BulletinEditor({ week, onClose }: { week: Week; onClose:
                     {changed && <span className="pill todo">이번 주 고침</span>}{b.size === 's' && <span className="pill info">작게</span>}{b.locked && <span className="pill">🔒 잠김</span>}{it.on && cutIds.has(it.id) && <span className="pill warn">잘림</span>}</label>
                   <button className="small" title="위로" aria-label={`${b.title} 위로`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
                   <button className="small" title="아래로" aria-label={`${b.title} 아래로`} disabled={i === layout.length - 1} onClick={() => move(i, 1)}>↓</button>
-                  {fmt === 'print'
-                    ? <select aria-label={`${b.title} 자리`} value={it.col} onChange={(e) => patch(it.id, { col: e.target.value as 'L' | 'R' })}><option value="L">왼쪽</option><option value="R">오른쪽</option></select>
+                  {fmt !== 'fold4'
+                    ? <select aria-label={`${b.title} 자리`} value={it.col} onChange={(e) => patch(it.id, { col: e.target.value as 'L' | 'R' })}><option value="L">{fmt === 'mobile' ? '앞쪽' : '왼쪽'}</option><option value="R">{fmt === 'mobile' ? '뒤쪽' : '오른쪽'}</option></select>
                     : <select aria-label={`${b.title} 면`} value={it.face} onChange={(e) => patch(it.id, { face: +e.target.value as 2 | 3 | 4 })}><option value={2}>2면</option><option value={3}>3면</option><option value={4}>4면(뒷면)</option></select>}
                   <select aria-label={`${b.title} 글자 크기`} title="이 칸의 글자 크기 (매주 그대로)" value={it.size} onChange={(e) => patch(it.id, { size: e.target.value as BlockSize })}>{SIZE_NAMES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
                   <button className="small" disabled={b.locked} onClick={() => openEdit(b)}>{it.id === 'photo' ? '사진 넣기' : '글 고치기'}</button>
@@ -246,9 +250,13 @@ export default function BulletinEditor({ week, onClose }: { week: Week; onClose:
           })}
         </ol>
         <div className="bul-right">
-          <FitBar fit={fit} fmt={fmt} draft={!!tok} />
-          <p className="muted small bul-hint">미리보기에서 칸을 <b>끌어</b> 다른 {fmt === 'print' ? '단' : '면'}이나 다른 칸 앞으로 옮기고, 칸을 <b>누르면</b> 그 자리에서 글을 고칩니다.</p>
-          <Preview src={`${base}/weeks/${week.id}/bulletin?format=${fmt}&v=${tick}${tok ? `&preview=${tok}` : ''}&edit=1`} onFit={setFit} onMessage={onPreviewMsg} overlay={overlay} />
+          {fmt !== 'mobile' && <FitBar fit={fit} fmt={fmt} draft={!!tok} />}
+          {fmt === 'mobile'
+            ? <p className="muted small bul-hint">휴대폰에서 보이는 모양입니다. 칸을 <b>누르면</b> 그 자리에서 글을 고칩니다. 칸 순서는 왼쪽 목록의 ↑↓와 <b>앞쪽·뒤쪽</b>으로 정합니다.</p>
+            : <p className="muted small bul-hint">미리보기에서 칸을 <b>끌어</b> 다른 {fmt === 'print' ? '단' : '면'}이나 다른 칸 앞으로 옮기고, 칸을 <b>누르면</b> 그 자리에서 글을 고칩니다.</p>}
+          {fmt === 'mobile'
+            ? <MobilePreview src={`${base}/weeks/${week.id}/bulletin?format=mobile&v=${tick}${tok ? `&preview=${tok}` : ''}&edit=1`} onMessage={onPreviewMsg} overlay={overlay} />
+            : <Preview src={`${base}/weeks/${week.id}/bulletin?format=${fmt}&v=${tick}${tok ? `&preview=${tok}` : ''}&edit=1`} onFit={setFit} onMessage={onPreviewMsg} overlay={overlay} />}
         </div>
       </div>
     </Dialog>

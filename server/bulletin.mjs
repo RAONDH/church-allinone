@@ -204,7 +204,7 @@ const clear=()=>{line.remove();ghost.remove();document.querySelectorAll('.bul-ta
 const where=(x,y)=>{const bs=boxes();let b=bs.find(b=>{const r=b.el.getBoundingClientRect();return x>=r.left&&x<=r.right});if(!b)return null;
 const secs=[...b.el.querySelectorAll('section[data-b]')].filter(s=>s!==st.sec);const nx=secs.find(s=>{const r=s.getBoundingClientRect();return y<r.top+r.height/2});return{b,before:nx||null,last:secs[secs.length-1]}};
 addEventListener('pointerdown',e=>{const sec=e.target.closest&&e.target.closest('section[data-b]');if(!sec||e.button!==0)return;e.preventDefault();st={sec,x:e.clientX,y:e.clientY,drag:false}});
-addEventListener('pointermove',e=>{if(!st)return;if(!st.drag&&Math.hypot(e.clientX-st.x,e.clientY-st.y)<6)return;
+addEventListener('pointermove',e=>{if(!st||'${kind}'==='mobile')return;if(!st.drag&&Math.hypot(e.clientX-st.x,e.clientY-st.y)<6)return;
 if(!st.drag){st.drag=true;st.sec.classList.add('bul-dragging');ghost.textContent=(st.sec.querySelector('h3')||{}).textContent||st.sec.dataset.t||'칸';document.body.appendChild(ghost)}
 ghost.style.left=(e.clientX+12)+'px';ghost.style.top=(e.clientY+8)+'px';const w=where(e.clientX,e.clientY);document.querySelectorAll('.bul-target').forEach(x=>x.classList.remove('bul-target'));st.to=w;if(!w){line.remove();return}
 w.b.el.classList.add('bul-target');if(w.before)w.before.before(line);else if(w.last)w.last.after(line);else w.b.el.appendChild(line)});
@@ -289,7 +289,7 @@ header.pc .church,header.pc .date,header.pc .motto,header.pc .small{color:#fff}
   const theme = tcss ? `\n/* 주보 꾸미기 */\n${tcss}` : '';
   if (format === 'mobile') {
     return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${css}
-.m{max-width:560px;margin:0 auto;background:#fff;padding:18px 16px 30px;min-height:100vh}${theme}</style></head><body><main class="m">${left}${right}</main></body></html>`;
+.m{max-width:560px;margin:0 auto;background:#fff;padding:18px 16px 30px;min-height:100vh}${theme}</style></head><body><main class="m">${left}${right}</main>${edit ? editScript('mobile') : ''}</body></html>`;
   }
   const sheetCss = `@page{size:A4 landscape;margin:8mm}.sheet{width:281mm;height:194mm;margin:12px auto;background:#fff;display:grid;grid-template-columns:1fr 1fr;gap:${GAP}mm;padding:${PAD}mm;box-shadow:0 1px 6px #0002;font-size:${FONT}px;line-height:1.45;overflow:hidden}.sheet section{margin-bottom:8px}.sheet .order li{padding:0}.sheet header{margin-bottom:6px;padding-bottom:4px}.sheet .church{font-size:1.5rem}.sheet h3{font-size:1.06rem}.sheet .logo{max-height:16mm;max-width:45mm}.sheet section.photo img{max-height:48mm}.sheet section.photo.sm img{max-height:32mm}.sheet>div,.sheet .face{line-height:var(--lh,1.45)}.sheet>div section,.sheet .face section{margin-bottom:var(--gap,8px)}
 .sheet>div{overflow:hidden}@media print{body{background:#fff}.sheet{margin:0;box-shadow:none;padding:${PAD}mm;width:auto;height:194mm;break-after:page;page-break-after:always}.sheet:last-of-type{break-after:auto;page-break-after:auto}.tools,.how{display:none}}`;

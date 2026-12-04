@@ -803,7 +803,11 @@ export async function runApi() {
           ok(!html.includes('bulletin-move'), '보통 주보에는 편집 도구가 없음');
           for (const f of ['print', 'fold4']) has((await get(`${B}?format=${f}&edit=1`)).data, "type:'bulletin-move'", `${f} 편집 미리보기에는 끌어 옮기기 도구`);
           ok(!(await get(`${B}?format=print&edit=1&download=1`)).data.includes('bulletin-move'), '파일로 받을 때는 편집 도구를 넣지 않음');
-          ok(!(await get(`${B}?format=mobile&edit=1`)).data.includes('bulletin-move'), '휴대폰 주보에는 편집 도구를 넣지 않음');
+          // 휴대폰 주보: 편집 창 미리보기에서는 칸을 눌러 고치기만 되고(끌어 옮기기는 꺼짐), 보내는 파일·보통 화면에는 편집 도구가 없다
+          const mEdit = (await get(`${B}?format=mobile&edit=1`)).data;
+          has(mEdit, "type:'bulletin-pick'", '휴대폰 편집 미리보기에는 눌러 고치기 도구');
+          has(mEdit, "if(!st||'mobile'==='mobile')return;", '휴대폰 편집 미리보기에서는 끌어 옮기기를 하지 않음');
+          for (const q of ['format=mobile', 'format=mobile&edit=1&download=1']) ok(!(await get(`${B}?${q}`)).data.includes('bulletin-pick'), `휴대폰 주보(${q})에는 편집 도구를 넣지 않음`);
           const fv = expectStatus(await post(`${B}/finals`, {}), 200, '확정').finals[0].v;
           ok(!(await get(`${B}?final=${fv}&format=print&edit=1`)).data.includes('bulletin-move'), '확정본에는 편집 도구가 없음');
         } finally { await put(`${S}/bulletin`, settings); }
