@@ -24,6 +24,61 @@ describe('배포 스크립트', () => {
       expect({ f, stops: /tests\/run\.js[^\n]*\|\|[^\n]*exit 1/.test(s) }).toEqual({ f, stops: true });
     }
   });
+  it('맥 묶음: 예배송출은 공개 릴리스의 맥 파일을 받아 확인값을 맞춰 보고, 이 맥 앱은 새 이름(라온예배송출.app)·옛 이름 모두 찾으며 예배송출이 아닌 앱은 넣지 않는다', () => {
+    const src = sh('make-package.sh');
+    expect(src).toContain('WorshipCaster-mac.zip');
+    expect(src).toMatch(/SHA256SUMS\.txt[\s\S]*shasum -a 256 "\$CMZ\.part"[\s\S]*exit 1/);
+    const part = src.slice(src.indexOf('# 예배송출: 윈도우 묶음처럼'), src.indexOf('# 설교 쇼츠 제작 · HWP/PDF 변환기'));
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'allinone-caster-mac-'));
+    const fakeApp = (dir: string, id: string) => {
+      fs.mkdirSync(path.join(dir, 'Contents', 'Resources', 'app', 'data'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'Contents', 'Resources', 'app', 'data', '남은자료.json'), '{}');
+      fs.writeFileSync(path.join(dir, 'Contents', 'Info.plist'), `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${id}</string><key>CFBundleShortVersionString</key><string>0.24.0</string></dict></plist>`);
+    };
+    const run = (app: string) => {
+      const work = path.join(d, `work-${path.basename(app)}`); fs.mkdirSync(path.join(work, 'apps'), { recursive: true });
+      const r = spawnSync('bash', ['-c', `set -eu\nWORK="${work}"\n${part}`], { encoding: 'utf8', env: { ...process.env, CASTER_APP: app, HOME: d } });
+      return { r, apps: fs.readdirSync(path.join(work, 'apps')), work };
+    };
+    try {
+      fakeApp(path.join(d, '라온예배송출.app'), 'kr.easypastor.worship-caster');
+      const a = run(path.join(d, '라온예배송출.app'));
+      expect({ status: a.r.status, apps: a.apps }).toEqual({ status: 0, apps: ['라온예배송출.app'] });
+      expect(fs.existsSync(path.join(a.work, 'apps', '라온예배송출.app', 'Contents', 'Resources', 'app', 'data'))).toBe(false);   // 앱 안에 남은 자료는 빼기
+      fakeApp(path.join(d, '다른앱.app'), 'com.example.other');
+      const b = run(path.join(d, '다른앱.app'));
+      expect({ status: b.r.status, apps: b.apps }).toEqual({ status: 0, apps: [] });
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  });
+  it('맥 설치: 예배송출을 새 이름(라온예배송출.app)으로 설치하고, 새 이름이든 옛 이름(예배송출.app)이든 이미 있으면 그대로 둔다', () => {
+    const src = sh('install.sh');
+    const part = src.slice(src.indexOf('# ── 3) 예배송출'), src.indexOf('# ── 4)'));
+    const helpers = 'say(){ :; }; ok(){ echo "OK $1"; }; warn(){ echo "WARN $1"; }; fail(){ echo "FAIL $1"; exit 1; }';
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'allinone-caster-install-'));
+    const run = (name: string, pkgApp: string | null, homeApp: string | null) => {
+      const home = path.join(d, name, 'home'), pkg = path.join(d, name, 'pkg');
+      fs.mkdirSync(path.join(pkg, 'apps'), { recursive: true }); fs.mkdirSync(home, { recursive: true });
+      if (pkgApp) fs.mkdirSync(path.join(pkg, 'apps', pkgApp, 'Contents'), { recursive: true });
+      if (homeApp) fs.mkdirSync(path.join(home, 'Applications', homeApp, 'Contents'), { recursive: true });
+      const r = spawnSync('bash', ['-c', `set -u\n${helpers}\nPKG="${pkg}"\nLOG="${path.join(d, name, 'log')}"\n${part}`], { encoding: 'utf8', env: { ...process.env, HOME: home } });
+      const apps = fs.existsSync(path.join(home, 'Applications')) ? fs.readdirSync(path.join(home, 'Applications')).sort() : [];
+      return { out: r.stdout.trim(), status: r.status, apps };
+    };
+    try {
+      const fresh = run('fresh', '라온예배송출.app', null);
+      expect({ status: fresh.status, apps: fresh.apps }).toEqual({ status: 0, apps: ['라온예배송출.app'] });
+      const old = run('old', '라온예배송출.app', '예배송출.app');
+      expect({ apps: old.apps, kept: old.out.includes('이미 설치됨 (예배송출.app)') }).toEqual({ apps: ['예배송출.app'], kept: true });
+      const oldPkg = run('oldpkg', '예배송출.app', null);
+      expect(oldPkg.apps).toEqual(['예배송출.app']);
+      const none = run('none', null, null);
+      expect({ apps: none.apps, warn: none.out.startsWith('WARN') }).toEqual({ apps: [], warn: true });
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  });
+  it('프로그램 열기: 맥의 예배송출은 새 이름(라온예배송출.app)을 먼저, 없으면 옛 이름을 연다', () => {
+    const caster = JSON.parse(fs.readFileSync(path.join(HUB, 'apps.json'), 'utf8')).find((a: any) => a.id === 'caster');
+    expect(caster.start).toBe('open "$HOME/Applications/라온예배송출.app" 2>/dev/null || open "$HOME/Applications/예배송출.app"');
+  });
   it('사용 허가(MIT LICENSE)가 있고, 맥·윈도우 설치 묶음에 함께 들어간다', () => {
     const lic = fs.readFileSync(path.join(HUB, 'LICENSE'), 'utf8');
     expect({ mit: lic.startsWith('MIT License'), asIs: lic.includes('AS IS') }).toEqual({ mit: true, asIs: true });

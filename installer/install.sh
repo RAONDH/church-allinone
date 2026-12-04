@@ -3,7 +3,7 @@
 # 이 파일이 있는 폴더(설치 묶음)에서 다음을 설치합니다.
 #   1) Node.js (없을 때만, nodejs.org 공식 파일 · 내 계정 폴더 ~/.local/node 에 설치)
 #   2) 라온 교회 올인원        → ~/교회 올인원      (이미 있으면 프로그램만 새로 바꾸고 data 폴더의 자료는 그대로 둠)
-#   3) 예배송출.app       → ~/Applications    (이미 있으면 건드리지 않음)
+#   3) 라온예배송출.app   → ~/Applications    (예전 이름 예배송출.app 이라도 이미 있으면 건드리지 않음)
 #   4) PraiseFlow 찬양 큐레이터 → ~/Documents/praiseflow---예배-찬양-큐레이터 (이미 있으면 건드리지 않음)
 #   5) 설교 쇼츠 제작           → ~/Applications/sermon-shorts-maker (이미 있으면 건드리지 않음)
 #   6) HWP/PDF 변환기          → ~/Applications/hwp-pdf-to-markdown (이미 있으면 건드리지 않음)
@@ -81,12 +81,19 @@ ok "$HUB"
 
 # ── 3) 예배송출 ────────────────────────────────────
 say "예배송출 (자막·콘티)"
-if [ -d "$HOME/Applications/예배송출.app" ]; then
-  ok "이미 설치됨 · 그대로 둡니다"
-elif [ -d "$PKG/apps/예배송출.app" ]; then
-  ditto "$PKG/apps/예배송출.app" "$HOME/Applications/예배송출.app" >>"$LOG" 2>&1 || fail "예배송출을 복사하지 못했습니다."
-  xattr -dr com.apple.quarantine "$HOME/Applications/예배송출.app" 2>/dev/null
-  ok "~/Applications/예배송출.app (자료는 ~/Library/Application Support/WorshipCaster 에 저장)"
+# 예배송출 앱 이름: 새 이름 라온예배송출.app (v0.16 부터) · 예전 이름 예배송출.app
+CASTER_HAVE=""; CASTER_PKG=""
+for n in 라온예배송출.app 예배송출.app; do
+  if [ -z "$CASTER_HAVE" ] && [ -d "$HOME/Applications/$n" ]; then CASTER_HAVE="$n"; fi
+  if [ -z "$CASTER_PKG" ] && [ -d "$PKG/apps/$n" ]; then CASTER_PKG="$n"; fi
+done
+if [ -n "$CASTER_HAVE" ]; then
+  ok "이미 설치됨 ($CASTER_HAVE) · 그대로 둡니다"
+elif [ -n "$CASTER_PKG" ]; then
+  mkdir -p "$HOME/Applications"
+  ditto "$PKG/apps/$CASTER_PKG" "$HOME/Applications/$CASTER_PKG" >>"$LOG" 2>&1 || fail "예배송출을 복사하지 못했습니다."
+  xattr -dr com.apple.quarantine "$HOME/Applications/$CASTER_PKG" 2>/dev/null
+  ok "~/Applications/$CASTER_PKG (자료는 ~/Library/Application Support/WorshipCaster 에 저장)"
 else
   warn "설치 묶음에 예배송출이 없어 건너뜁니다. 자막·콘티 기능은 예배송출이 있어야 합니다."
 fi

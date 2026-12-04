@@ -8,7 +8,7 @@
     "port": 5300,
     "openPath": "/control",
     "dir": "~/Applications",
-    "start": "open \"$HOME/Applications/예배송출.app\"",
+    "start": "open \"$HOME/Applications/라온예배송출.app\" 2>/dev/null || open \"$HOME/Applications/예배송출.app\"",
     "win": {
       "dir": "{bundle}/apps/예배송출/app",
       "run": [

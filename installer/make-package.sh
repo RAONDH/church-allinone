@@ -5,7 +5,6 @@
 set -eu
 HUB="$(cd "$(dirname "$0")/.." && pwd)"
 PF="${PRAISEFLOW_DIR:-$HOME/Documents/praiseflow---예배-찬양-큐레이터}"
-CASTER="${CASTER_APP:-$HOME/Applications/예배송출.app}"
 OUT="${1:-$HOME/Desktop}"
 # 배포 전 전체 점검(하네스): 하나라도 실패하면 배포 파일을 만들지 않는다 (같은 코드로 이미 통과했으면 건너뜀)
 node "$HUB/tests/run.js" --if-needed || { echo "✗ 점검이 실패해서 배포 파일을 만들지 않습니다. 위의 실패 내용을 고친 뒤 다시 실행하세요."; exit 1; }
@@ -21,11 +20,44 @@ if [ -d "$PF" ]; then
   rsync -a --exclude node_modules --exclude dist --exclude .git --exclude .env.local --exclude '*.local' --exclude 'backup-*' --exclude .DS_Store "$PF/" "$WORK/apps/PraiseFlow/"
 else echo "⚠️  PraiseFlow 폴더가 없어 빼고 만듭니다: $PF"; fi
 
-if [ -d "$CASTER" ]; then
-  echo "▶ 예배송출.app"
-  ditto "$CASTER" "$WORK/apps/예배송출.app"
-  rm -rf "$WORK/apps/예배송출.app/Contents/Resources/app/data" # 앱 안에 남은 자료가 있으면 빼기 (원래 자료는 앱 밖에 저장)
-else echo "⚠️  예배송출.app이 없어 빼고 만듭니다: $CASTER"; fi
+# 예배송출: 윈도우 묶음처럼 공개 저장소 최신 릴리스의 맥 파일을 받아 확인값을 맞춰 보고 넣는다 (이 맥에 깔린 앱의 이름·버전과 상관없이 늘 최신).
+# CASTER_APP 을 주거나 받지 못하면 이 맥의 앱(라온예배송출.app · 예전 이름 예배송출.app)을 넣는다
+CASTER_REPO="raon-easypaster/worship-caster"
+CASTER_ID="kr.easypastor.worship-caster"
+CACHE="$HOME/.raon-workspace/build-cache"
+CX="$(mktemp -d)"
+caster_app=""
+if [ -z "${CASTER_APP:-}" ]; then
+  mkdir -p "$CACHE"
+  CTAG="$(gh release view -R "$CASTER_REPO" --json tagName -q .tagName 2>/dev/null || curl -sfL "https://api.github.com/repos/$CASTER_REPO/releases/latest" | python3 -c 'import json,sys;print(json.load(sys.stdin)["tag_name"])' 2>/dev/null || true)"
+  CMZ="$CACHE/WorshipCaster-mac-$CTAG.zip"
+  if [ -n "$CTAG" ] && [ ! -f "$CMZ" ]; then
+    if curl -sfL "https://github.com/$CASTER_REPO/releases/download/$CTAG/WorshipCaster-mac.zip" -o "$CMZ.part" \
+      && curl -sfL "https://github.com/$CASTER_REPO/releases/download/$CTAG/SHA256SUMS.txt" -o "$CACHE/caster-sums-$CTAG.txt"; then
+      [ "$(tr -d '\r' < "$CACHE/caster-sums-$CTAG.txt" | grep ' WorshipCaster-mac.zip$' | cut -d' ' -f1)" = "$(shasum -a 256 "$CMZ.part" | cut -d' ' -f1)" ] || { echo "✗ 예배송출 맥 파일 확인값이 맞지 않습니다"; rm -f "$CMZ.part"; exit 1; }
+      mv "$CMZ.part" "$CMZ"
+    else rm -f "$CMZ.part"; echo "⚠️  예배송출 공개 릴리스를 받지 못했습니다 (이 맥에 깔린 앱을 찾아봅니다)"; fi
+  fi
+  if [ -n "$CTAG" ] && [ -f "$CMZ" ]; then
+    ditto -x -k "$CMZ" "$CX"
+    caster_app="$(find "$CX" -maxdepth 2 -name '*.app' -not -path '*__MACOSX*' | head -1)"
+  fi
+fi
+if [ -z "$caster_app" ]; then
+  for c in "${CASTER_APP:-}" "$HOME/Applications/라온예배송출.app" "$HOME/Applications/예배송출.app"; do
+    if [ -n "$c" ] && [ -d "$c" ]; then caster_app="$c"; break; fi
+  done
+fi
+if [ -n "$caster_app" ] && [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$caster_app/Contents/Info.plist" 2>/dev/null)" != "$CASTER_ID" ]; then
+  echo "⚠️  예배송출 앱이 아닙니다 (식별자가 다름): $caster_app"; caster_app=""
+fi
+if [ -n "$caster_app" ]; then
+  CNAME="$(basename "$caster_app")"
+  echo "▶ 예배송출 ($CNAME $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$caster_app/Contents/Info.plist" 2>/dev/null))"
+  ditto "$caster_app" "$WORK/apps/$CNAME"
+  rm -rf "$WORK/apps/$CNAME/Contents/Resources/app/data" # 앱 안에 남은 자료가 있으면 빼기 (원래 자료는 앱 밖에 저장)
+else echo "⚠️  예배송출을 받지 못했고 이 맥에도 없어 빼고 만듭니다"; fi
+rm -rf "$CX"
 
 # 설교 쇼츠 제작 · HWP/PDF 변환기: 이 맥의 폴더(개인 영상·작업 파일이 섞여 있음)가 아니라 공개 저장소의 원본을 받아 넣는다
 fetch_src() { # 저장소 참조 대상폴더
@@ -54,7 +86,7 @@ cat > "$WORK/읽어 주세요.txt" <<'TXT'
 
 설치되는 것
 - 라온 교회 올인원 (~/교회 올인원) · 이번 주 예배 준비 화면
-- 예배송출 (~/Applications/예배송출.app) · 자막·콘티 송출
+- 예배송출 (~/Applications/라온예배송출.app) · 자막·콘티 송출
 - PraiseFlow 찬양 큐레이터 (~/Documents) · 찬양 추천
 - 설교 쇼츠 제작 (~/Applications/sermon-shorts-maker) · 설교 영상으로 쇼츠 만들기
 - HWP/PDF 변환기 (~/Applications/hwp-pdf-to-markdown) · 한글·PDF 문서를 글로 바꾸기 (맥에 들어 있는 파이썬 사용)

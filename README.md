@@ -170,7 +170,7 @@ npm install && npm run build && npm start   # http://localhost:5191
 ### 설치 묶음 만들기
 
 - **맥** `installer/make-package.sh [만들 위치]` → `교회올인원-설치-날짜.zip`
-  - 라온 교회 올인원 + 예배송출.app + PraiseFlow + 설교 쇼츠 제작 + HWP/PDF 변환기.
+  - 라온 교회 올인원 + 예배송출(공개 릴리스의 라온예배송출.app) + PraiseFlow + 설교 쇼츠 제작 + HWP/PDF 변환기.
   - 교회 자료(`data`), API 키(`.env.local`), `node_modules`, 백업 폴더는 넣지 않습니다.
   - 설교 쇼츠 제작(최신 릴리스)과 HWP/PDF 변환기는 이 컴퓨터의 폴더(개인 영상·작업 파일)가 아니라 공개 저장소에서 받아 넣습니다.
   - 받는 맥의 `설치하기.command`는 Node.js가 없으면 nodejs.org 공식 파일(체크섬 확인)을 `~/.local/node`에 설치하고, 각 프로그램을 설치하고, 바탕화면 아이콘을 만듭니다. 다시 실행하면 올인원 프로그램만 바꾸고 자료와 다른 프로그램은 그대로 둡니다.
