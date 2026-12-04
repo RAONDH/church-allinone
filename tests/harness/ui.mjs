@@ -479,8 +479,31 @@ export async function runUi() {
         await page.waitForFunction(() => ![...document.querySelectorAll('.dialog')].some((d) => d.innerText.includes('다음에 결정할 것')), { timeout: 3000 });
         noErrors('회의록 직접 쓰기');
       }],
+      ['주보(예제): 기본은 휴대폰 주보가 앞에 있고 종이 주보 단추는 숨으며, 고정 정보에서 [종이 주보도 쓰기]를 켜면 인쇄용·접는 4면이 나타난다', async () => {
+        const wk = await sampleWeek();
+        const before = (await hub.get('/api/ws/sample/bulletin')).data;
+        try {
+          await hub.put('/api/ws/sample/bulletin', { ...before, paper: false });
+          await go(`/week/${wk}/outputs?ws=sample`);
+          await waitText('휴대폰 주보 미리 보기');
+          const links = () => page.evaluate(() => [...document.querySelectorAll('.card')].find((c) => c.querySelector('h2')?.innerText === '주보')?.querySelector('.row')?.innerText || '');
+          const l1 = await links();
+          ok(l1.indexOf('휴대폰 주보 미리 보기') === 0, '휴대폰 주보 미리 보기가 맨 앞', l1);
+          for (const w of ['인쇄용 주보 열기', '접는 4면 주보 열기']) ok(!l1.includes(w), `종이 주보 단추(${w})는 숨김`, l1);
+          has(await page.evaluate(() => document.body.innerText), '종이 주보도 쓰기', '종이 주보를 켜는 방법 안내');
+          await clickText('주보 고정 정보');
+          await page.evaluate(() => { const l = [...document.querySelectorAll('.dialog label.check')].find((x) => x.innerText.includes('종이 주보도 쓰기')); l?.querySelector('input')?.click(); });
+          await page.evaluate(() => [...document.querySelectorAll('.dialog button.primary')].find((b) => b.innerText.includes('저장'))?.click());
+          await page.waitForFunction(() => !document.querySelector('.dialog'));
+          await waitText('인쇄용 주보 열기');
+          has(await links(), '접는 4면 주보 열기', '켜면 접는 4면도 보임');
+          eq((await hub.get('/api/ws/sample/bulletin')).data.paper, true, '저장된 종이 주보 설정');
+          noErrors('종이 주보 켜기');
+        } finally { await hub.put('/api/ws/sample/bulletin', before); }
+      }],
       ['주보(예제): 결과물 탭에서 인쇄용 주보를 열 수 있고, A4 가로 한 장으로 인쇄된다', async () => {
         const wk = await sampleWeek();
+        await hub.put('/api/ws/sample/bulletin', { ...(await hub.get('/api/ws/sample/bulletin')).data, paper: true });   // 종이 주보 단추는 켠 교회에만 보임
         await go(`/week/${wk}/outputs?ws=sample`);
         await waitText('인쇄용 주보 열기');
         await clickText('주보 고정 정보');
@@ -500,6 +523,7 @@ export async function runUi() {
         noErrors('주보');
       }],
       ['접는 4면 주보(예제): 결과물 탭 단추로 열면 A4 가로 앞뒤 2쪽으로 인쇄되고, 넘치는 면이 없다', async () => {
+        await hub.put('/api/ws/sample/bulletin', { ...(await hub.get('/api/ws/sample/bulletin')).data, paper: true });   // 종이 주보 단추는 켠 교회에만 보임
         await go(`/week/${await sampleWeek()}/outputs?ws=sample`);
         const href = await page.evaluate(() => [...document.querySelectorAll('a')].find((a) => a.innerText.includes('접는 4면 주보 열기'))?.getAttribute('href'));
         ok(href, '접는 4면 주보 단추');
@@ -919,6 +943,7 @@ export async function runUi() {
         const wk = await sampleWeek();
         const settings = (await hub.get('/api/ws/sample/bulletin')).data;
         try {
+          await hub.put('/api/ws/sample/bulletin', { ...settings, paper: true });   // 확정본의 인쇄용 링크는 종이 주보를 켠 교회에만 보임
           await go(`/week/${wk}/outputs?ws=sample`);
           await clickText('주보 확정');
           await waitText('확정본 1차');
@@ -943,6 +968,7 @@ export async function runUi() {
         try {
         await go('/?ws=sample');
         await waitText('📰 이번 주 주보');
+        has(await page.evaluate(() => document.querySelector('.hero-bulletin')?.innerText || ''), '휴대폰 주보 보기', '준비함 주보 줄의 휴대폰 주보 단추');
         await clickText('주보 편집 (배치·글 고치기)', '.hero-bulletin button');
         await waitText('주보 편집 ·');
         ok(await page.$('.bul-preview iframe'), '주보 편집 미리보기가 열림');

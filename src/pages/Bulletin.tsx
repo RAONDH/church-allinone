@@ -9,7 +9,7 @@ import BulletinEditor from './BulletinEditor';
 import BulletinStyle from './BulletinStyle';
 import { shrinkImage } from '../lib/image';
 
-interface BulletinSettings { logo?: string; coverPhoto?: string; coverBanner?: boolean; autoFill?: boolean; address: string; phone: string; worshipTimes: string; account: string; motto: string; mottoVerse: string; showOrder: boolean; showSummary: boolean; showServe: boolean; showEvents: boolean; showBirthdays: boolean }
+interface BulletinSettings { logo?: string; coverPhoto?: string; coverBanner?: boolean; autoFill?: boolean; paper?: boolean; address: string; phone: string; worshipTimes: string; account: string; motto: string; mottoVerse: string; showOrder: boolean; showSummary: boolean; showServe: boolean; showEvents: boolean; showBirthdays: boolean }
 
 export default function BulletinCard({ week }: { week: Week }) {
   const { base } = useApp();
@@ -26,17 +26,20 @@ export default function BulletinCard({ week }: { week: Week }) {
       <h2>주보</h2>
       <p className="muted small">입력한 예배 정보·예배 순서·찬양·광고·봉사·다음 주 일정과 설교 후 자료의 <b>주보 요약</b>을 모아 주보를 만듭니다. AI를 쓰지 않습니다.</p>
       <div className="row wrap">
-        <a className="btn primary-link" href={`${url}?format=print`} target="_blank" rel="noopener">인쇄용 주보 열기 (A4 가로 2단)</a>
-        <a className="btn" href={`${url}?format=fold4`} target="_blank" rel="noopener">접는 4면 주보 열기</a>
+        {/* 휴대폰 주보가 기본. 종이 주보(인쇄용·접는 4면)는 고정 정보에서 '종이 주보도 쓰기'를 켠 교회에만 보인다 */}
+        <a className="btn primary-link" href={`${url}?format=mobile`} target="_blank" rel="noopener">휴대폰 주보 미리 보기</a>
         <a className="btn" href={`${url}?format=mobile&download=1`}>휴대폰 주보 파일 받기</a>
-        <a className="btn" href={`${url}?format=mobile`} target="_blank" rel="noopener">휴대폰 주보 미리 보기</a>
+        {s?.paper && <a className="btn" href={`${url}?format=print`} target="_blank" rel="noopener">인쇄용 주보 열기 (A4 가로 2단)</a>}
+        {s?.paper && <a className="btn" href={`${url}?format=fold4`} target="_blank" rel="noopener">접는 4면 주보 열기</a>}
         <button className="primary" onClick={() => setEditor(true)}>주보 편집 (배치·글 고치기)</button>
         <button onClick={() => setStyle(true)}>주보 꾸미기</button>
         <button onClick={() => setOpen(true)}>주보 고정 정보</button>
       </div>
-      <Finals key={ft} url={url} />
+      <Finals key={ft} url={url} paper={!!s?.paper} />
       {empty && <p className="alert info small">처음이시면 <b>주보 고정 정보</b>에 교회 주소·예배 시간·헌금 계좌를 한 번 적어 두세요. 매주 주보 아래에 들어갑니다.</p>}
-      <p className="muted small">인쇄용은 열린 화면의 <b>인쇄</b> 단추(또는 ⌘/Ctrl+P)로 A4 가로로 인쇄해 반으로 접으면 됩니다. 칸 순서·자리를 바꾸거나 이번 주 글을 손보려면 <b>주보 편집</b>을 누르세요. <b>접는 4면</b>은 A4 한 장 앞뒤로 인쇄(양면 · 짧은 쪽으로 넘기기)해 접으면 표지 → 안쪽 2·3면 → 뒷면이 됩니다. 휴대폰 주보 파일은 카카오톡으로 보내면 받은 분이 열어 볼 수 있습니다.</p>
+      <p className="muted small"><b>휴대폰 주보 파일</b>을 카카오톡으로 보내면 받은 분이 휴대폰에서 열어 볼 수 있습니다. 칸 순서·자리를 바꾸거나 이번 주 글을 손보려면 <b>주보 편집</b>을 누르세요.{s?.paper
+        ? <> 인쇄용은 열린 화면의 <b>인쇄</b> 단추(또는 ⌘/Ctrl+P)로 A4 가로로 인쇄해 반으로 접으면 됩니다. <b>접는 4면</b>은 A4 한 장 앞뒤로 인쇄(양면 · 짧은 쪽으로 넘기기)해 접으면 표지 → 안쪽 2·3면 → 뒷면이 됩니다.</>
+        : <> 종이로 인쇄하는 주보(A4 2단·접는 4면)가 필요하면 <b>주보 고정 정보</b>에서 <b>종이 주보도 쓰기</b>를 켜세요.</>}</p>
       {editor && <BulletinEditor week={week} onClose={() => { setEditor(false); setFt((x) => x + 1); api<BulletinSettings>(`${base}/bulletin`).then(setS).catch(() => {}); }} />}
       {style && <BulletinStyle week={week} onClose={() => { setStyle(false); setFt((x) => x + 1); api<BulletinSettings>(`${base}/bulletin`).then(setS).catch(() => {}); }} />}
       {open && s && <SettingsDialog s={s} onClose={() => setOpen(false)} onSaved={(x) => { setS(x); setOpen(false); setFt((n) => n + 1); }} />}
@@ -73,6 +76,7 @@ function SettingsDialog({ s, onClose, onSaved }: { s: BulletinSettings; onClose:
       <div {...g.track} className="dialog wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal>
         <h2>주보 고정 정보</h2>
         <p className="muted small">한 번 적어 두면 매주 주보에 들어갑니다. 교회 이름은 설정의 교회 정보에서 가져옵니다.</p>
+        <label className="check"><input type="checkbox" checked={f.paper === true} onChange={(e) => setF({ ...f, paper: e.target.checked })} />종이 주보도 쓰기 <span className="muted small">(A4 가로 2단 인쇄용·접는 4면 단추를 보입니다. 끄면 휴대폰 주보만 보입니다)</span></label>
         <div className="logo-row">
           {f.logo ? <img className="logo-thumb" src={`${base}/bulletin/images/${f.logo}`} alt="교회 로고" /> : <span className="muted small">교회 로고 없음</span>}
           <label className="btn small">{logoBusy ? '줄이는 중…' : f.logo ? '로고 바꾸기' : '교회 로고 넣기'}<input type="file" hidden accept="image/*" aria-label="교회 로고 파일" disabled={logoBusy} onChange={(e) => { const x = e.target.files?.[0]; if (x) upLogo(x); e.target.value = ''; }} /></label>
@@ -112,7 +116,7 @@ function SettingsDialog({ s, onClose, onSaved }: { s: BulletinSettings; onClose:
 
 // 주보 확정본: 배포한 주보를 그대로 보관하고(차수·확정 시각), 그 뒤 바뀐 내용이 있으면 알린다
 interface FinalsView { finals: { v: number; at: number }[]; changed: boolean | null }
-function Finals({ url }: { url: string }) {
+function Finals({ url, paper }: { url: string; paper: boolean }) {
   const [f, setF] = useState<FinalsView | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -139,13 +143,14 @@ function Finals({ url }: { url: string }) {
         <>
           <p className="small">
             <span className="pill done">확정본 {last.v}차</span> <span className="muted">{fmtTime(last.at)} 확정</span>{' '}
-            <a href={open(last.v, 'print')} target="_blank" rel="noopener">인쇄용</a> · <a href={open(last.v, 'fold4')} target="_blank" rel="noopener">4면</a> · <a href={open(last.v, 'mobile')} target="_blank" rel="noopener">휴대폰</a> · <a href={`${open(last.v, 'mobile')}&download=1`}>휴대폰 파일 받기</a>
+            <a href={open(last.v, 'mobile')} target="_blank" rel="noopener">휴대폰</a> · <a href={`${open(last.v, 'mobile')}&download=1`}>휴대폰 파일 받기</a>
+            {paper && <> · <a href={open(last.v, 'print')} target="_blank" rel="noopener">인쇄용</a> · <a href={open(last.v, 'fold4')} target="_blank" rel="noopener">4면</a></>}
           </p>
           {f.changed && <p className="alert warn small" role="status">초안에 변경이 있습니다. 확정한 뒤 예배 정보·광고·배치 등이 바뀌어, 지금 주보가 확정본과 다릅니다. 바뀐 내용으로 다시 내보내려면 <button className="small" disabled={busy} onClick={confirmNow}>{busy ? '확정하는 중…' : `${last.v + 1}차로 다시 확정`}</button></p>}
           {!f.changed && <p className="muted small">확정한 뒤 바뀐 내용이 없습니다.</p>}
           {f.finals.length > 1 && (
             <p className="small"><button className="link small" onClick={() => setMore(!more)}>지난 확정본 {f.finals.length - 1}개 {more ? '접기' : '보기'}</button>
-              {more && <span> · {f.finals.slice(1).map((x) => <span key={x.v}>{x.v}차({fmtTime(x.at)}) <a href={open(x.v, 'print')} target="_blank" rel="noopener">인쇄용</a> <a href={open(x.v, 'fold4')} target="_blank" rel="noopener">4면</a> <a href={open(x.v, 'mobile')} target="_blank" rel="noopener">휴대폰</a> · </span>)}</span>}</p>
+              {more && <span> · {f.finals.slice(1).map((x) => <span key={x.v}>{x.v}차({fmtTime(x.at)}) <a href={open(x.v, 'mobile')} target="_blank" rel="noopener">휴대폰</a>{paper && <> <a href={open(x.v, 'print')} target="_blank" rel="noopener">인쇄용</a> <a href={open(x.v, 'fold4')} target="_blank" rel="noopener">4면</a></>} · </span>)}</span>}</p>
           )}
         </>
       )}

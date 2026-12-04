@@ -12,7 +12,7 @@ const day = (d) => { const x = new Date(`${d}T00:00:00`); return `${x.getMonth()
 const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
 export const addDays = (s, n) => { const d = new Date(`${s}T00:00:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-export const BULLETIN_DEFAULTS = { address: '', phone: '', worshipTimes: '', account: '', motto: '', mottoVerse: '', logo: '', coverPhoto: '', coverBanner: true, autoFill: true, showOrder: true, showSummary: true, showServe: true, showEvents: true, showBirthdays: false };
+export const BULLETIN_DEFAULTS = { address: '', phone: '', worshipTimes: '', account: '', motto: '', mottoVerse: '', logo: '', coverPhoto: '', coverBanner: true, autoFill: true, paper: false, showOrder: true, showSummary: true, showServe: true, showEvents: true, showBirthdays: false };
 
 // 주보의 칸: [id, 제목, 켜고 끄는 예전 설정 이름]. 표지(교회 이름·날짜)는 늘 맨 위(4면은 1면)에 있다
 export const BLOCKS = [
@@ -43,6 +43,7 @@ export function cleanBulletinSettings(b = {}) {
   const on = (id) => layout.find((x) => x.id === id).on;
   return {
     address: t('address', 200), phone: t('phone', 60), worshipTimes: t('worshipTimes', 600), account: t('account', 120), motto: t('motto', 100), mottoVerse: t('mottoVerse', 200), logo: IMG_ID.test(b.logo || '') ? b.logo : '', coverPhoto: IMG_ID.test(b.coverPhoto || '') ? b.coverPhoto : '', coverBanner: b.coverBanner !== false, autoFill: b.autoFill !== false, ...cleanStyleSettings(b),
+    paper: b.paper === true,   // 종이 주보(인쇄용·접는 4면) 단추를 보일지. 기본은 휴대폰 주보만
     showOrder: on('order'), showSummary: on('summary'), showServe: on('serve'), showEvents: on('events'), showBirthdays: on('births'),
     layout,
   };

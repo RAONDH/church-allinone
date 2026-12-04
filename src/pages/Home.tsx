@@ -84,6 +84,8 @@ export default function Home() {
   const [status, setStatus] = useState<Record<string, WeekStatus>>({});
   const [dialog, setDialog] = useState<null | 'new' | 'copy'>(null);
   const [bul, setBul] = useState<null | 'edit' | 'style'>(null);   // 이번 주 주보를 준비함에서 바로 고치기
+  const [paper, setPaper] = useState(false);   // 종이 주보 단추는 고정 정보에서 켠 교회에만
+  useEffect(() => { api<{ paper?: boolean }>(`${base}/bulletin`).then((x) => setPaper(x.paper === true)).catch(() => {}); }, [base, bul]);
   const weeks = ov!.weeks;
   const { sun, thisWeek, primary, previous, upcoming } = splitWeeks(weeks);
 
@@ -160,8 +162,9 @@ export default function Home() {
             <b>📰 이번 주 주보</b>
             <button className="primary" onClick={() => setBul('edit')}>주보 편집 (배치·글 고치기)</button>
             <button onClick={() => setBul('style')}>주보 꾸미기</button>
-            <a className="btn" href={`${base}/weeks/${primary.id}/bulletin`} target="_blank" rel="noopener">인쇄용 주보 열기</a>
-            <a className="btn" href={`${base}/weeks/${primary.id}/bulletin?format=fold4`} target="_blank" rel="noopener">접는 4면 열기</a>
+            <a className="btn" href={`${base}/weeks/${primary.id}/bulletin?format=mobile`} target="_blank" rel="noopener">휴대폰 주보 보기</a>
+            {paper && <a className="btn" href={`${base}/weeks/${primary.id}/bulletin`} target="_blank" rel="noopener">인쇄용 주보 열기</a>}
+            {paper && <a className="btn" href={`${base}/weeks/${primary.id}/bulletin?format=fold4`} target="_blank" rel="noopener">접는 4면 열기</a>}
           </div>
         </div>
       )}
