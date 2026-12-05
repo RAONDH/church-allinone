@@ -775,7 +775,10 @@ export async function runApi() {
           eq(expectStatus(await put(`${S}/bulletin`, { ...settings, coverPhoto: id }), 200, '표지 사진 저장').coverPhoto, id, '저장된 표지 사진');
           has((await get(`${B}?format=fold4`)).data, `<div class="cover pc"><img class="cover-bg" src="${PNG}" alt=""><div class="cover-in">`, '4면 표지를 사진으로');
           has((await get(`${B}?format=print`)).data, `<header class="pc"><img class="cover-bg" src="${PNG}"`, '2단 머리에 사진 띠');
-          has((await get(`${B}?format=mobile`)).data, '<header class="pc">', '휴대폰 머리에 사진 띠');
+          has((await get(`${B}?format=mobile`)).data, `<header class="ig-hero pc"><img class="cover-bg" src="${PNG}"`, '휴대폰(인포그래픽) 표제 카드에 사진 띠');
+          await put(`${S}/bulletin`, { ...settings, coverPhoto: id, mobileLook: 'plain' });
+          has((await get(`${B}?format=mobile`)).data, '<header class="pc">', '휴대폰(기본 글 모양) 머리에 사진 띠');
+          await put(`${S}/bulletin`, { ...settings, coverPhoto: id });
           await put(`${S}/bulletin`, { ...settings, coverPhoto: id, coverBanner: false });
           ok(!(await get(`${B}?format=print`)).data.includes('<header class="pc">'), '띠를 끄면 2단 머리는 예전대로');
           has((await get(`${B}?format=fold4`)).data, 'class="cover pc"', '띠를 꺼도 4면 표지는 사진');
@@ -784,6 +787,33 @@ export async function runApi() {
           const fv = expectStatus(await post(`${B}/finals`, {}), 200, '표지 사진 주보 확정').finals[0].v;
           await put(`${S}/bulletin`, settings);
           has((await get(`${B}?final=${fv}&format=fold4`)).data, `class="cover-bg" src="${PNG}"`, '사진을 빼도 확정본 표지는 그대로');
+        } finally { await put(`${S}/bulletin`, settings); }
+      }],
+      ['휴대폰 주보 인포그래픽(예제): 기본은 큰 표제 카드·날짜 카드·칸 카드(그림 제목)로 나오고, 기본(글 모양)으로 바꾸면 예전 모양이며, 모르는 값은 인포그래픽, 편집·확정본도 같은 모양', async () => {
+        const wk = (await get(S)).data.weeks.find((w) => w.wc?.serviceId);
+        const B = `${S}/weeks/${wk.id}/bulletin`;
+        const settings = (await get(`${S}/bulletin`)).data;
+        try {
+          eq(settings.mobileLook, 'info', '처음 휴대폰 주보 모양은 인포그래픽');
+          const m = (await get(`${B}?format=mobile`)).data;
+          has(m, 'data-mlook="info"', '인포그래픽 표시');
+          has(m, '<header class="ig-hero">', '맨 위 큰 표제 카드');
+          has(m, '<p class="ig-label">일시</p>', '날짜 카드');
+          has(m, '<section data-b="order"><h3><svg class="ic"', '칸 제목에 그림');
+          has(m, '시편 23', '본문이 그대로 들어감');
+          ok(!/<link|@import|url\(\s*['"]?https?:/.test(m), '바깥 글꼴·그림을 불러오지 않음');
+          ok(!(await get(`${B}?format=print`)).data.includes('ig-hero'), '인쇄용 2단은 인포그래픽과 상관없음');
+          has((await get(`${B}?format=mobile&edit=1`)).data, "type:'bulletin-pick'", '인포그래픽에서도 칸을 눌러 고치기');
+          await put(`${S}/bulletin`, { ...settings, motto: '함께 걷는 교회', address: '시험시 시험로 1' });
+          const m2 = (await get(`${B}?format=mobile`)).data;
+          has(m2, '<p class="ig-title">함께 걷는 교회</p>', '표어가 있으면 표어를 크게');
+          has(m2, '<p class="ig-label">장소</p><p class="ig-val">시험시 시험로 1</p>', '주소가 있으면 장소 카드');
+          const fv = expectStatus(await post(`${B}/finals`, {}), 200, '확정').finals[0].v;
+          eq(expectStatus(await put(`${S}/bulletin`, { ...settings, mobileLook: 'plain' }), 200, '기본 모양 저장').mobileLook, 'plain', '저장된 모양');
+          const p = (await get(`${B}?format=mobile`)).data;
+          ok(!p.includes('ig-hero') && p.includes('data-mlook="plain"'), '기본(글 모양)은 예전 휴대폰 주보');
+          has((await get(`${B}?final=${fv}&format=mobile`)).data, 'ig-hero', '확정본은 확정할 때 모양 그대로');
+          eq(expectStatus(await put(`${S}/bulletin`, { ...settings, mobileLook: 'fancy' }), 200, '이상한 값').mobileLook, 'info', '모르는 값은 인포그래픽');
         } finally { await put(`${S}/bulletin`, settings); }
       }],
       ['주보 칸 크기·편집용 미리보기(예제): 칸마다 글자 크기(작게·보통·크게·아주 크게)를 저장해 매주 쓰고, 이번 주 글자 작게가 먼저이며, 끌어 옮기기 도구는 편집 미리보기에만 들어간다', async () => {

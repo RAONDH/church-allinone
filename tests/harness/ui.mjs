@@ -503,6 +503,22 @@ export async function runUi() {
           noErrors('종이 주보 켜기');
         } finally { await hub.put('/api/ws/sample/bulletin', before); }
       }],
+      ['주보 고정 정보(예제): [휴대폰 주보 모양]은 처음에 인포그래픽이고, 기본(글 모양)으로 바꿔 저장하면 그대로 남는다', async () => {
+        const wk = await sampleWeek();
+        const before = (await hub.get('/api/ws/sample/bulletin')).data;
+        try {
+          await go(`/week/${wk}/outputs?ws=sample`);
+          await waitText('휴대폰 주보 미리 보기');
+          await clickText('주보 고정 정보');
+          await page.waitForSelector('select[aria-label="휴대폰 주보 모양"]');
+          eq(await page.$eval('select[aria-label="휴대폰 주보 모양"]', (x) => x.value), 'info', '처음 고른 모양은 인포그래픽');
+          await page.select('select[aria-label="휴대폰 주보 모양"]', 'plain');
+          await page.evaluate(() => [...document.querySelectorAll('.dialog button.primary')].find((b) => b.innerText.includes('저장'))?.click());
+          await page.waitForFunction(() => !document.querySelector('.dialog'));
+          eq((await hub.get('/api/ws/sample/bulletin')).data.mobileLook, 'plain', '저장된 휴대폰 주보 모양');
+          noErrors('휴대폰 주보 모양 바꾸기');
+        } finally { await hub.put('/api/ws/sample/bulletin', before); }
+      }],
       ['주보 편집(예제): 종이 주보를 켜지 않으면 편집 창이 휴대폰 미리보기로 열리고(분량 막대 없음), 미리보기의 칸을 누르면 그 자리에서 글을 고칠 수 있다', async () => {
         const wk = await sampleWeek();
         const before = (await hub.get('/api/ws/sample/bulletin')).data;

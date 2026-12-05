@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import { lunarToSolar } from './lunar.mjs';
 import { cleanStyleSettings, themeCss } from './bulletinStyle.mjs';
+import { cleanMobileLook, infoHero, withIcons, INFO_CSS } from './bulletinInfographic.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const str = (v, n) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, n);
@@ -12,7 +13,7 @@ const day = (d) => { const x = new Date(`${d}T00:00:00`); return `${x.getMonth()
 const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
 export const addDays = (s, n) => { const d = new Date(`${s}T00:00:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-export const BULLETIN_DEFAULTS = { address: '', phone: '', worshipTimes: '', account: '', motto: '', mottoVerse: '', logo: '', coverPhoto: '', coverBanner: true, autoFill: true, paper: false, showOrder: true, showSummary: true, showServe: true, showEvents: true, showBirthdays: false };
+export const BULLETIN_DEFAULTS = { address: '', phone: '', worshipTimes: '', account: '', motto: '', mottoVerse: '', logo: '', coverPhoto: '', coverBanner: true, autoFill: true, paper: false, mobileLook: 'info', showOrder: true, showSummary: true, showServe: true, showEvents: true, showBirthdays: false };
 
 // 주보의 칸: [id, 제목, 켜고 끄는 예전 설정 이름]. 표지(교회 이름·날짜)는 늘 맨 위(4면은 1면)에 있다
 export const BLOCKS = [
@@ -43,6 +44,7 @@ export function cleanBulletinSettings(b = {}) {
   const on = (id) => layout.find((x) => x.id === id).on;
   return {
     address: t('address', 200), phone: t('phone', 60), worshipTimes: t('worshipTimes', 600), account: t('account', 120), motto: t('motto', 100), mottoVerse: t('mottoVerse', 200), logo: IMG_ID.test(b.logo || '') ? b.logo : '', coverPhoto: IMG_ID.test(b.coverPhoto || '') ? b.coverPhoto : '', coverBanner: b.coverBanner !== false, autoFill: b.autoFill !== false, ...cleanStyleSettings(b),
+    mobileLook: cleanMobileLook(b.mobileLook),   // 휴대폰 주보 모양: info(인포그래픽, 기본) · plain(글 모양)
     paper: b.paper === true,   // 종이 주보(인쇄용·접는 4면) 단추를 보일지. 기본은 휴대폰 주보만
     showOrder: on('order'), showSummary: on('summary'), showServe: on('serve'), showEvents: on('events'), showBirthdays: on('births'),
     layout,
@@ -288,8 +290,11 @@ header.pc .church,header.pc .date,header.pc .motto,header.pc .small{color:#fff}
   const tcss = themeCss(s);
   const theme = tcss ? `\n/* 주보 꾸미기 */\n${tcss}` : '';
   if (format === 'mobile') {
+    // 인포그래픽(기본): 큰 표제 카드 + 날짜·장소 카드 + 칸마다 카드. 'plain'은 지금까지의 글 모양
+    const info = cleanMobileLook(s.mobileLook) === 'info';
+    const body = info ? `${infoHero({ esc, church, w, s, logo, bg, day })}${withIcons(blocksWhere((x) => x.col === 'L'))}${lockNote(false)}${withIcons(blocksWhere((x) => x.col === 'R'))}` : `${left}${right}`;
     return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${css}
-.m{max-width:560px;margin:0 auto;background:#fff;padding:18px 16px 30px;min-height:100vh}${theme}</style></head><body><main class="m">${left}${right}</main>${edit ? editScript('mobile') : ''}</body></html>`;
+.m{max-width:560px;margin:0 auto;background:#fff;padding:18px 16px 30px;min-height:100vh}${theme}${info ? INFO_CSS : ''}</style></head><body data-mlook="${info ? 'info' : 'plain'}"><main class="m">${body}</main>${edit ? editScript('mobile') : ''}</body></html>`;
   }
   const sheetCss = `@page{size:A4 landscape;margin:8mm}.sheet{width:281mm;height:194mm;margin:12px auto;background:#fff;display:grid;grid-template-columns:1fr 1fr;gap:${GAP}mm;padding:${PAD}mm;box-shadow:0 1px 6px #0002;font-size:${FONT}px;line-height:1.45;overflow:hidden}.sheet section{margin-bottom:8px}.sheet .order li{padding:0}.sheet header{margin-bottom:6px;padding-bottom:4px}.sheet .church{font-size:1.5rem}.sheet h3{font-size:1.06rem}.sheet .logo{max-height:16mm;max-width:45mm}.sheet section.photo img{max-height:48mm}.sheet section.photo.sm img{max-height:32mm}.sheet>div,.sheet .face{line-height:var(--lh,1.45)}.sheet>div section,.sheet .face section{margin-bottom:var(--gap,8px)}
 .sheet>div{overflow:hidden}@media print{body{background:#fff}.sheet{margin:0;box-shadow:none;padding:${PAD}mm;width:auto;height:194mm;break-after:page;page-break-after:always}.sheet:last-of-type{break-after:auto;page-break-after:auto}.tools,.how{display:none}}`;

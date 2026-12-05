@@ -9,7 +9,7 @@ import BulletinEditor from './BulletinEditor';
 import BulletinStyle from './BulletinStyle';
 import { shrinkImage } from '../lib/image';
 
-interface BulletinSettings { logo?: string; coverPhoto?: string; coverBanner?: boolean; autoFill?: boolean; paper?: boolean; address: string; phone: string; worshipTimes: string; account: string; motto: string; mottoVerse: string; showOrder: boolean; showSummary: boolean; showServe: boolean; showEvents: boolean; showBirthdays: boolean }
+interface BulletinSettings { logo?: string; coverPhoto?: string; coverBanner?: boolean; autoFill?: boolean; paper?: boolean; mobileLook?: 'info' | 'plain'; address: string; phone: string; worshipTimes: string; account: string; motto: string; mottoVerse: string; showOrder: boolean; showSummary: boolean; showServe: boolean; showEvents: boolean; showBirthdays: boolean }
 
 export default function BulletinCard({ week }: { week: Week }) {
   const { base } = useApp();
@@ -77,6 +77,7 @@ function SettingsDialog({ s, onClose, onSaved }: { s: BulletinSettings; onClose:
         <h2>주보 고정 정보</h2>
         <p className="muted small">한 번 적어 두면 매주 주보에 들어갑니다. 교회 이름은 설정의 교회 정보에서 가져옵니다.</p>
         <label className="check"><input type="checkbox" checked={f.paper === true} onChange={(e) => setF({ ...f, paper: e.target.checked })} />종이 주보도 쓰기 <span className="muted small">(A4 가로 2단 인쇄용·접는 4면 단추를 보입니다. 끄면 휴대폰 주보만 보입니다)</span></label>
+        <label>휴대폰 주보 모양 <select aria-label="휴대폰 주보 모양" value={f.mobileLook === 'plain' ? 'plain' : 'info'} onChange={(e) => setF({ ...f, mobileLook: e.target.value as 'info' | 'plain' })}><option value="info">인포그래픽 (큰 표제·카드)</option><option value="plain">기본 (단정한 글 모양)</option></select></label>
         <div className="logo-row">
           {f.logo ? <img className="logo-thumb" src={`${base}/bulletin/images/${f.logo}`} alt="교회 로고" /> : <span className="muted small">교회 로고 없음</span>}
           <label className="btn small">{logoBusy ? '줄이는 중…' : f.logo ? '로고 바꾸기' : '교회 로고 넣기'}<input type="file" hidden accept="image/*" aria-label="교회 로고 파일" disabled={logoBusy} onChange={(e) => { const x = e.target.files?.[0]; if (x) upLogo(x); e.target.value = ''; }} /></label>
