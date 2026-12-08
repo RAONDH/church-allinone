@@ -82,6 +82,18 @@ describe('배포 스크립트', () => {
     const caster = JSON.parse(fs.readFileSync(path.join(HUB, 'apps.json'), 'utf8')).find((a: any) => a.id === 'caster');
     expect(caster.start).toBe('open "$HOME/Applications/라온예배송출.app" 2>/dev/null || open "$HOME/Applications/예배송출.app"');
   });
+  it('맥 설치 안내는 요즘 맥(세쿼이아부터)에 맞게 "개인정보 보호 및 보안 → 그래도 열기"를 알려 준다 (묶음 안내문·설명서·README·소개 페이지)', () => {
+    const files: Record<string, string> = {
+      '읽어 주세요.txt(make-package.sh)': sh('make-package.sh'),
+      '사용설명서(Guide.tsx)': fs.readFileSync(path.join(HUB, 'src', 'pages', 'Guide.tsx'), 'utf8'),
+      'README.md': fs.readFileSync(path.join(HUB, 'README.md'), 'utf8'),
+      '소개 페이지(docs/index.html)': fs.readFileSync(path.join(HUB, 'docs', 'index.html'), 'utf8'),
+    };
+    for (const [f, s] of Object.entries(files)) {
+      expect({ f, 보안설정: s.includes('개인정보 보호 및 보안'), 그래도열기: s.includes('그래도 열기'), 옛안내만: s.includes('확인되지 않은 개발자') })
+        .toEqual({ f, 보안설정: true, 그래도열기: true, 옛안내만: false });
+    }
+  });
   it('사용 허가(MIT LICENSE)가 있고, 맥·윈도우 설치 묶음에 함께 들어간다', () => {
     const lic = fs.readFileSync(path.join(HUB, 'LICENSE'), 'utf8');
     expect({ mit: lic.startsWith('MIT License'), asIs: lic.includes('AS IS') }).toEqual({ mit: true, asIs: true });
