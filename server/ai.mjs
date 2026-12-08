@@ -57,7 +57,9 @@ export function runCli(cmd, args, input, timeout) {
 let cache = { at: 0, v: null };
 export async function aiStatus(force = false) {
   if (!force && cache.v && Date.now() - cache.at < 60_000) return cache.v;
-  const [claude, codex] = await Promise.all([
+  // 점검(시험 서버)에서는 이 컴퓨터에 로그인된 구독 AI를 쓰지 않는다 (시험 글을 실제 AI로 보내거나 구독 사용량을 쓰지 않게)
+  const off = { installed: false, loggedIn: false };
+  const [claude, codex] = process.env.ALLINONE_SUB_AI_OFF ? [off, off] : await Promise.all([
     runCli('claude', ['auth', 'status'], null, 15_000).then((r) => {
       try { const j = JSON.parse(r.out); return { installed: true, loggedIn: !!j.loggedIn && j.authMethod === 'claude.ai' }; } catch { return { installed: true, loggedIn: false }; }
     }, () => ({ installed: false, loggedIn: false })),

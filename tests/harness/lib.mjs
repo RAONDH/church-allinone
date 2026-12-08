@@ -74,6 +74,7 @@ export async function startHub({ env = {}, name = 'hub', prepare } = {}) {
   };
   delete fullEnv.HUB_APP_ROOT; delete fullEnv.BUNDLE_DIR; if (!env.GEMINI_API_KEY) delete fullEnv.GEMINI_API_KEY;
   fullEnv.ALLINONE_NO_SHORTCUT ??= '1';   // 윈도우에서 점검할 때 바탕화면에 바로 가기를 만들지 않게
+  fullEnv.ALLINONE_SUB_AI_OFF ??= '1';   // 이 컴퓨터의 Claude·ChatGPT 구독 로그인을 쓰지 않게 (GitHub 점검 컴퓨터와 같은 조건)
   // 프로그램 목록도 기본으로 시험용 (실제 apps.json 을 쓰면 '프로그램' 화면이 켜져 있는 예배송출·PraiseFlow 포트에 요청을 보낸다)
   if (!env.HUB_APPS_FILE) {
     const appsFile = path.join(dataDir, 'test-apps.json');
