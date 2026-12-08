@@ -61,11 +61,11 @@ const results = await runChecks('윈도우 묶음 실행 시험', [
       const programs = spawnSync('powershell.exe', ['-NoProfile', '-Command', "[Environment]::GetFolderPath('Programs')"], { encoding: 'utf8' }).stdout.trim();
       ok(made.length >= 1 && made.every((f) => fs.existsSync(f)), '만든 바로 가기 파일', made);
       ok(made.some((f) => path.dirname(f) === programs), '시작 메뉴 바로 가기', { made, programs });
-      const ps = `$s=(New-Object -ComObject WScript.Shell).CreateShortcut('${made[0].replace(/'/g, "''")}'); "$($s.TargetPath)|$($s.IconLocation)"`;
-      const info = spawnSync('powershell.exe', ['-NoProfile', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { encoding: 'utf8' }).stdout.trim();
+      const { readShortcutScript } = await import('../server/winShortcut.mjs');
+      const info = spawnSync('powershell.exe', ['-NoProfile', '-EncodedCommand', Buffer.from(readShortcutScript(made[0]), 'utf16le').toString('base64')], { encoding: 'utf8' }).stdout.trim();
       const [target, icon] = info.split('|');
       eq(path.resolve(target), path.join(root, '라온 교회 올인원 실행.cmd'), '바로 가기가 여는 실행 파일');
-      eq(icon.replace(/,0$/, ''), path.join(appdata, 'ChurchAllInOne', 'app.ico'), '바로 가기 아이콘');
+      eq(icon, path.join(appdata, 'ChurchAllInOne', 'app.ico'), '바로 가기 아이콘');
       ok(fs.statSync(path.join(appdata, 'ChurchAllInOne', 'app.ico')).size > 1000, '자료 폴더에 복사한 아이콘 파일');
     } finally {
       for (const f of made) fs.rmSync(f, { force: true });   // 시험 컴퓨터에 남기지 않음

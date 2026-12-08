@@ -32,12 +32,12 @@ describe('윈도우 바로 가기', () => {
     expect(s).toContain("GetFolderPath('Desktop')");
     expect(s).toContain("GetFolderPath('Programs')");
     expect(s).toContain("'라온 교회 올인원.lnk'");
-    expect(s).toMatch(/CreateShortcut\(\$tmp\)[\s\S]*Move-Item -LiteralPath \$tmp -Destination \$lnk/);   // 영문 이름으로 만든 뒤 한글 이름으로
-    expect(s).toContain("$s.TargetPath = 'C:\\Users\\목사''s PC\\라온 교회 올인원\\라온 교회 올인원 실행.cmd'");
-    expect(s).toContain("$s.IconLocation = 'C:\\data\\app.ico,0'");
+    expect(s).toContain("[RaonLnk]::Make($lnk, 'C:\\Users\\목사''s PC\\라온 교회 올인원\\라온 교회 올인원 실행.cmd', 'C:\\x', 'C:\\data\\app.ico'");
+    expect(s).toContain('IRaonShellLinkW');   // 유니코드 방식 (WScript.Shell 은 영문 윈도우에서 한글 경로를 못 받음)
+    expect(s).toContain('[Console]::OutputEncoding = [Text.Encoding]::UTF8');
     expect(Buffer.from(encodePs(s), 'base64').toString('utf16le')).toBe(s);   // -EncodedCommand 는 UTF-16
     expect(s).toContain('Test-Path -LiteralPath $dir');   // 바탕화면 폴더가 없는 컴퓨터에서도 시작 메뉴에는 만든다
-    expect(s).toMatch(/try \{[\s\S]*\$s\.Save\(\)[\s\S]*\} catch/);   // 한 곳에서 실패해도 다른 곳은 만든다
+    expect(s).toMatch(/try \{[\s\S]*\[RaonLnk\]::Make[\s\S]*\} catch/);   // 한 곳에서 실패해도 다른 곳은 만든다
   });
   it('어디에도 만들지 못했으면 표시를 남기지 않아 다음에 켤 때 다시 해 본다', async () => {
     const data = T(), bundle = T();

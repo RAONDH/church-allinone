@@ -14,34 +14,68 @@ const MARK = 'win-shortcut.json';
 
 const q = (s) => `'${String(s).replace(/'/g, "''")}'`;   // PowerShell 작은따옴표 문자열
 
+// 바로 가기는 윈도우의 유니코드 IShellLinkW 로 만든다. (예전 WScript.Shell 은 영문 윈도우에서 한글 경로·이름을 받지 못해
+// "Value does not fall within the expected range" 로 실패한다. 한국어 윈도우에서도 경로에 다른 글자가 섞일 수 있어 유니코드 방식을 쓴다)
+const LNK_CS = `
+using System; using System.Text; using System.Runtime.InteropServices;
+[ComImport, Guid("00021401-0000-0000-C000-000000000046")] public class RaonShellLink {}
+[ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+public interface IRaonShellLinkW {
+  void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder f, int c, IntPtr p, int fl);
+  void GetIDList(out IntPtr p); void SetIDList(IntPtr p);
+  void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder n, int c);
+  void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string n);
+  void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder d, int c);
+  void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string d);
+  void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder a, int c);
+  void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string a);
+  void GetHotkey(out short k); void SetHotkey(short k);
+  void GetShowCmd(out int s); void SetShowCmd(int s);
+  void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder p, int c, out int i);
+  void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string p, int i);
+  void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string p, int r);
+  void Resolve(IntPtr h, int f);
+  void SetPath([MarshalAs(UnmanagedType.LPWStr)] string f);
+}
+public static class RaonLnk {
+  public static void Make(string lnk, string target, string dir, string icon, string desc) {
+    var l = (IRaonShellLinkW)new RaonShellLink();
+    l.SetPath(target); l.SetWorkingDirectory(dir); l.SetIconLocation(icon, 0); l.SetDescription(desc); l.SetShowCmd(7);
+    ((System.Runtime.InteropServices.ComTypes.IPersistFile)l).Save(lnk, true);
+  }
+  public static string Read(string lnk) {
+    var l = (IRaonShellLinkW)new RaonShellLink();
+    ((System.Runtime.InteropServices.ComTypes.IPersistFile)l).Load(lnk, 0);
+    var t = new StringBuilder(1024); l.GetPath(t, t.Capacity, IntPtr.Zero, 0);
+    var i = new StringBuilder(1024); int n; l.GetIconLocation(i, i.Capacity, out n);
+    return t.ToString() + "|" + i.ToString();
+  }
+}`;
+const PS_HEAD = [
+  '$ErrorActionPreference = "Stop"',
+  '[Console]::OutputEncoding = [Text.Encoding]::UTF8',   // 한글 경로를 깨뜨리지 않고 돌려주게
+  `if (-not ('RaonLnk' -as [type])) { Add-Type -TypeDefinition @'${LNK_CS}\n'@ }`,
+];
+
 /** 바로 가기를 만드는 PowerShell 스크립트 (바탕화면·시작 메뉴 프로그램 폴더) */
 export function shortcutScript({ target, workDir, icon, name = SHORTCUT_NAME }) {
   return [
-    '$ErrorActionPreference = "Stop"',
-    '$ws = New-Object -ComObject WScript.Shell',
+    ...PS_HEAD,
     '$made = @()',
     // 폴더가 없으면(예: 바탕화면 폴더가 없는 서버) 건너뛰고, 한 곳에서 실패해도 다른 곳은 만든다
     "foreach ($dir in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {",
     '  if (-not $dir -or -not (Test-Path -LiteralPath $dir)) { continue }',
     '  try {',
-    // 영문 윈도우의 WScript.Shell 은 한글 파일 이름으로 바로 만들지 못해("Value does not fall within the expected range")
-    // 영문 이름으로 만든 뒤 한글 이름으로 바꾼다
     `    $lnk = Join-Path $dir ${q(`${name}.lnk`)}`,
-    "    $tmp = Join-Path $dir 'ChurchAllInOne-shortcut.lnk'",
-    '    $s = $ws.CreateShortcut($tmp)',
-    `    $s.TargetPath = ${q(target)}`,
-    `    $s.WorkingDirectory = ${q(workDir)}`,
-    `    $s.IconLocation = ${q(`${icon},0`)}`,
-    '    $s.WindowStyle = 7',
-    `    $s.Description = ${q('라온 교회 올인원 열기')}`,
-    '    $s.Save()',
-    '    Move-Item -LiteralPath $tmp -Destination $lnk -Force',
+    `    [RaonLnk]::Make($lnk, ${q(target)}, ${q(workDir)}, ${q(icon)}, ${q('라온 교회 올인원 열기')})`,
     '    $made += $lnk',
     '  } catch { [Console]::Error.WriteLine("$dir : $_") }',
     '}',
     '$made -join "`n"',
   ].join('\n');
 }
+/** 바로 가기가 가리키는 실행 파일과 아이콘 (윈도우 실행 시험에서 확인용) "대상|아이콘" */
+export const readShortcutScript = (lnk) => [...PS_HEAD, `[RaonLnk]::Read(${q(lnk)})`].join('\n');
 export const encodePs = (script) => Buffer.from(script, 'utf16le').toString('base64');
 
 /** 만들어야 하는지: 표시가 없거나, 실행 파일 위치가 바뀌었을 때 (force 면 늘) */
@@ -72,10 +106,10 @@ export async function ensureWinShortcut({ dataDir, bundleDir, iconSrc, force = f
 function runPowerShell(script) {
   return new Promise((resolve, reject) => {
     const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodePs(script)], { windowsHide: true });
-    let out = '', err = '';
-    p.stdout.on('data', (c) => (out += c)); p.stderr.on('data', (c) => (err += c));
+    const o = [], e = [];
+    p.stdout.on('data', (c) => o.push(c)); p.stderr.on('data', (c) => e.push(c));
     p.on('error', reject);
     const t = setTimeout(() => { try { p.kill(); } catch { /* 이미 끝남 */ } reject(new Error('바로 가기를 만드는 데 시간이 너무 걸립니다')); }, 30000);
-    p.on('close', (code) => { clearTimeout(t); code === 0 && out.trim() ? resolve(out) : reject(new Error((err || out || `PowerShell 끝 코드 ${code}`).trim().slice(0, 300))); });
+    p.on('close', (code) => { clearTimeout(t); const out = Buffer.concat(o).toString('utf8'), err = Buffer.concat(e).toString('utf8'); code === 0 && out.trim() ? resolve(out) : reject(new Error((err || out || `PowerShell 끝 코드 ${code}`).trim().slice(0, 300))); });
   });
 }
