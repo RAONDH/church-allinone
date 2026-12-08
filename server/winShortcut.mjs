@@ -20,17 +20,20 @@ export function shortcutScript({ target, workDir, icon, name = SHORTCUT_NAME }) 
     '$ErrorActionPreference = "Stop"',
     '$ws = New-Object -ComObject WScript.Shell',
     '$made = @()',
+    // 폴더가 없으면(예: 바탕화면 폴더가 없는 서버) 건너뛰고, 한 곳에서 실패해도 다른 곳은 만든다
     "foreach ($dir in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {",
-    '  if (-not $dir) { continue }',
-    `  $lnk = Join-Path $dir ${q(`${name}.lnk`)}`,
-    '  $s = $ws.CreateShortcut($lnk)',
-    `  $s.TargetPath = ${q(target)}`,
-    `  $s.WorkingDirectory = ${q(workDir)}`,
-    `  $s.IconLocation = ${q(`${icon},0`)}`,
-    '  $s.WindowStyle = 7',
-    `  $s.Description = ${q('라온 교회 올인원 열기')}`,
-    '  $s.Save()',
-    '  $made += $lnk',
+    '  if (-not $dir -or -not (Test-Path -LiteralPath $dir)) { continue }',
+    '  try {',
+    `    $lnk = Join-Path $dir ${q(`${name}.lnk`)}`,
+    '    $s = $ws.CreateShortcut($lnk)',
+    `    $s.TargetPath = ${q(target)}`,
+    `    $s.WorkingDirectory = ${q(workDir)}`,
+    `    $s.IconLocation = ${q(`${icon},0`)}`,
+    '    $s.WindowStyle = 7',
+    `    $s.Description = ${q('라온 교회 올인원 열기')}`,
+    '    $s.Save()',
+    '    $made += $lnk',
+    '  } catch { [Console]::Error.WriteLine("$dir : $_") }',
     '}',
     '$made -join "`n"',
   ].join('\n');
@@ -57,6 +60,7 @@ export async function ensureWinShortcut({ dataDir, bundleDir, iconSrc, force = f
   try { if (iconSrc && fs.existsSync(iconSrc)) fs.copyFileSync(iconSrc, icon); } catch { /* 아이콘을 못 옮겨도 바로 가기는 만든다 */ }
   const out = await run(shortcutScript({ target, workDir: bundleDir, icon: fs.existsSync(icon) ? icon : target }));
   const made = out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  if (!made.length) throw new Error('바탕화면·시작 메뉴 어디에도 바로 가기를 만들지 못했습니다');   // 표시를 남기지 않아 다음에 켤 때 다시 해 본다
   fs.writeFileSync(path.join(dataDir, MARK), JSON.stringify({ target, made, at: Date.now() }));
   return { made, skipped: '' };
 }
@@ -68,6 +72,6 @@ function runPowerShell(script) {
     p.stdout.on('data', (c) => (out += c)); p.stderr.on('data', (c) => (err += c));
     p.on('error', reject);
     const t = setTimeout(() => { try { p.kill(); } catch { /* 이미 끝남 */ } reject(new Error('바로 가기를 만드는 데 시간이 너무 걸립니다')); }, 30000);
-    p.on('close', (code) => { clearTimeout(t); code === 0 ? resolve(out) : reject(new Error((err || out || `PowerShell 끝 코드 ${code}`).trim().slice(0, 300))); });
+    p.on('close', (code) => { clearTimeout(t); code === 0 && out.trim() ? resolve(out) : reject(new Error((err || out || `PowerShell 끝 코드 ${code}`).trim().slice(0, 300))); });
   });
 }

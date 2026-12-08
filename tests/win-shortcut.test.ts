@@ -35,6 +35,17 @@ describe('윈도우 바로 가기', () => {
     expect(s).toContain("$s.TargetPath = 'C:\\Users\\목사''s PC\\라온 교회 올인원\\라온 교회 올인원 실행.cmd'");
     expect(s).toContain("$s.IconLocation = 'C:\\data\\app.ico,0'");
     expect(Buffer.from(encodePs(s), 'base64').toString('utf16le')).toBe(s);   // -EncodedCommand 는 UTF-16
+    expect(s).toContain('Test-Path -LiteralPath $dir');   // 바탕화면 폴더가 없는 컴퓨터에서도 시작 메뉴에는 만든다
+    expect(s).toMatch(/try \{[\s\S]*\$s\.Save\(\)[\s\S]*\} catch/);   // 한 곳에서 실패해도 다른 곳은 만든다
+  });
+  it('어디에도 만들지 못했으면 표시를 남기지 않아 다음에 켤 때 다시 해 본다', async () => {
+    const data = T(), bundle = T();
+    fs.writeFileSync(path.join(bundle, LAUNCHER), '@echo off');
+    const off = process.env.ALLINONE_NO_SHORTCUT; delete process.env.ALLINONE_NO_SHORTCUT;
+    try {
+      await expect(ensureWinShortcut({ dataDir: data, bundleDir: bundle, platform: 'win32', run: async () => '' })).rejects.toThrow(/만들지 못했습니다/);
+      expect(needShortcut(data, path.join(bundle, LAUNCHER))).toBe(true);
+    } finally { if (off !== undefined) process.env.ALLINONE_NO_SHORTCUT = off; }
   });
   it('윈도우 묶음에서만, 처음 한 번 만들고, 실행 파일 위치가 바뀌면 다시 만든다 (지운 아이콘을 되살리지 않음)', async () => {
     const data = T(), bundle = T();
