@@ -32,6 +32,7 @@ describe('윈도우 바로 가기', () => {
     expect(s).toContain("GetFolderPath('Desktop')");
     expect(s).toContain("GetFolderPath('Programs')");
     expect(s).toContain("'라온 교회 올인원.lnk'");
+    expect(s).toMatch(/CreateShortcut\(\$tmp\)[\s\S]*Move-Item -LiteralPath \$tmp -Destination \$lnk/);   // 영문 이름으로 만든 뒤 한글 이름으로
     expect(s).toContain("$s.TargetPath = 'C:\\Users\\목사''s PC\\라온 교회 올인원\\라온 교회 올인원 실행.cmd'");
     expect(s).toContain("$s.IconLocation = 'C:\\data\\app.ico,0'");
     expect(Buffer.from(encodePs(s), 'base64').toString('utf16le')).toBe(s);   // -EncodedCommand 는 UTF-16
