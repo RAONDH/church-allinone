@@ -52,6 +52,8 @@ console.log('\n▶ 단위·통합 점검 (vitest)');
     const j = JSON.parse(fs.readFileSync(out, 'utf8'));
     for (const f of j.testResults) for (const t of f.assertionResults) {
       const name = `${t.ancestorTitles.join(' › ')} › ${t.title}`;
+      // 이 운영체제에서 일부러 건너뛴 점검(it.skipIf 등)은 실패로 세지 않는다. 통과 수에도 넣지 않는다.
+      if (t.status === 'skipped' || t.status === 'pending' || t.status === 'todo') { console.log(`  – ${name} (이 컴퓨터에서는 건너뜀)`); continue; }
       const okd = t.status === 'passed';
       all.push({ name, ok: okd, error: (t.failureMessages || []).join('\n') });
       console.log(`${okd ? '  ✓' : '  ✗'} ${name}${okd ? '' : `\n      ${(t.failureMessages || []).join('\n').split('\n').slice(0, 8).join('\n      ')}`}`);
