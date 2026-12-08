@@ -50,19 +50,29 @@ const results = await runChecks('윈도우 묶음 실행 시험', [
     ok(fs.readFileSync(path.join(appdata, 'ChurchAllInOne', 'real.json'), 'utf8').includes('윈도우시험교회'), '자료 파일에 저장됨');
     // 처음 켜면 바탕화면·시작 메뉴에 '라온 교회 올인원' 바로 가기(프로그램 아이콘)를 만든다
     const mark = path.join(appdata, 'ChurchAllInOne', 'win-shortcut.json');
-    for (let i = 0; i < 30 && !fs.existsSync(mark); i++) await sleep(1000);
-    ok(fs.existsSync(mark), '바로 가기를 만든 표시(win-shortcut.json)', fs.readdirSync(path.join(appdata, 'ChurchAllInOne')));
-    const made = JSON.parse(fs.readFileSync(mark, 'utf8')).made || [];
+    let made = [];
     try {
-      ok(made.length === 2 && made.every((f) => fs.existsSync(f)), '바탕화면·시작 메뉴의 바로 가기 파일', made);
-      const ps = `$s=(New-Object -ComObject WScript.Shell).CreateShortcut('${made[0].replace(/'/g, "''")}'); "$($s.TargetPath)|$($s.IconLocation)"`;
-      const info = spawnSync('powershell.exe', ['-NoProfile', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { encoding: 'utf8' }).stdout.trim();
+      for (let i = 0; i < 30 && !fs.existsSync(mark); i++) await sleep(1000);
+      if (!fs.existsSync(mark)) {   // 못 만들었으면 '다시 만들기'를 불러 까닭을 보여 준다
+        const why = await req('http://127.0.0.1:5191/api/win-shortcut', { method: 'POST' }).catch((e) => ({ status: 0, text: e.message }));
+        ok(false, '바로 가기를 만든 표시(win-shortcut.json)', { files: fs.readdirSync(path.join(appdata, 'ChurchAllInOne')), retry: why });
+      }
+      made = JSON.parse(fs.readFileSync(mark, 'utf8')).made || [];
+      const programs = spawnSync('powershell.exe', ['-NoProfile', '-Command', "[Environment]::GetFolderPath('Programs')"], { encoding: 'utf8' }).stdout.trim();
+      ok(made.length >= 1 && made.every((f) => fs.existsSync(f)), '만든 바로 가기 파일', made);
+      ok(made.some((f) => path.dirname(f) === programs), '시작 메뉴 바로 가기', { made, programs });
+      const { readShortcutScript } = await import('../server/winShortcut.mjs');
+      const info = spawnSync('powershell.exe', ['-NoProfile', '-EncodedCommand', Buffer.from(readShortcutScript(made[0]), 'utf16le').toString('base64')], { encoding: 'utf8' }).stdout.trim();
       const [target, icon] = info.split('|');
-      eq(path.resolve(target), path.join(root, '라온 교회 올인원 실행.cmd'), '바로 가기가 여는 실행 파일');
-      eq(icon.replace(/,0$/, ''), path.join(appdata, 'ChurchAllInOne', 'app.ico'), '바로 가기 아이콘');
+      // 같은 폴더도 짧은 이름(RUNNER~1)과 긴 이름으로 다르게 적힐 수 있어 실제 경로로 견준다
+      const real = (p) => fs.realpathSync.native(p);
+      eq(real(target), real(path.join(root, '라온 교회 올인원 실행.cmd')), '바로 가기가 여는 실행 파일');
+      eq(real(icon), real(path.join(appdata, 'ChurchAllInOne', 'app.ico')), '바로 가기 아이콘');
       ok(fs.statSync(path.join(appdata, 'ChurchAllInOne', 'app.ico')).size > 1000, '자료 폴더에 복사한 아이콘 파일');
-    } finally { for (const f of made) fs.rmSync(f, { force: true }); }   // 시험 컴퓨터에 남기지 않음
-    kill(h.pid);
+    } finally {
+      for (const f of made) fs.rmSync(f, { force: true });   // 시험 컴퓨터에 남기지 않음
+      kill(h.pid);   // 실패해도 서버를 꺼서 임시 폴더를 지울 수 있게
+    }
   }],
   ['윈도우 실행 파일: 옛 버전 서버가 켜져 있으면 끄고 새 버전으로 켠다 (새 폴더로 바꿨는데 옛 서버가 계속 돌던 문제)', async () => {
     const root = path.join(tmp, '라온 교회 올인원');

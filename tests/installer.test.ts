@@ -168,6 +168,11 @@ describe('배포 안전장치', () => {
 });
 
 describe('윈도우 점검·실행 파일', () => {
+  it('전체 점검은 이 운영체제에서 일부러 건너뛴 점검(맥 전용 등)을 실패로 세지 않는다', () => {
+    const run = fs.readFileSync(path.join(HUB, 'tests', 'run.js'), 'utf8');
+    const loop = run.slice(run.indexOf('for (const t of f.assertionResults)'), run.indexOf("const okd = t.status === 'passed'"));
+    expect({ skippedHandled: /t\.status === 'skipped'[^\n]*continue/.test(loop) }).toEqual({ skippedHandled: true });
+  });
   it('GitHub Actions 가 윈도우·맥에서 전체 점검을 돌리고, 윈도우에서는 묶음 실행 시험도 돈다', () => {
     const y = fs.readFileSync(path.join(HUB, '.github', 'workflows', 'verify.yml'), 'utf8');
     for (const t of ['windows-latest', 'macos-latest', 'npm ci', 'npm run verify', 'node tests/win-smoke.mjs']) expect({ t, has: y.includes(t) }).toEqual({ t, has: true });

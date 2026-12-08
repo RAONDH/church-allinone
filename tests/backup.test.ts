@@ -31,7 +31,8 @@ describe('백업', () => {
   it('바깥 백업: 같은 날 그 뒤에 고친 내용도 잠시 뒤 그날 백업 파일에 반영하고, 현재 자료까지 백업됐는지 알려 준다', async () => {
     const d = T(), ext = T();
     const s = openStore(d, 'real'); s.db.church = { name: '아침' }; await s.save();
-    const b = makeBackups({ dataDir: d, store: s, againMs: 150 });
+    // 다시 백업할 때까지 기다리는 시간: 느린 컴퓨터(GitHub 의 윈도우 점검 컴퓨터)에서도 '조금 뒤에'를 볼 수 있게 1.5초
+    const b = makeBackups({ dataDir: d, store: s, againMs: 1500 });
     expect((await b.setDir(ext)).ok).toBe(true);
     expect(b.view().upToDate).toBe(true);
     const file = path.join(ext, '라온교회올인원-백업', fs.readdirSync(path.join(ext, '라온교회올인원-백업')).find((f) => f.endsWith('.json'))!);
@@ -39,7 +40,7 @@ describe('백업', () => {
     s.db.church = { name: '저녁에 고침' }; await s.save();
     expect(b.view().upToDate).toBe(false);
     expect((await b.external()).skipped).toBe('soon');            // 방금 백업했으니 조금 뒤에
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, 2200));
     expect(JSON.parse(fs.readFileSync(file, 'utf8')).church.name).toBe('저녁에 고침');
     expect(b.view().upToDate).toBe(true);
     expect((await b.external()).skipped).toBe('uptodate');        // 바뀐 게 없으면 다시 복사하지 않음
