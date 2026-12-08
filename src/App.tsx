@@ -16,6 +16,7 @@ import Admin from './pages/Admin';
 import { UpdateBell, UpdateDialog, useUpdate, type UpdateView } from './pages/Update';
 import BackupCard from './pages/BackupCard';
 import AiCard from './pages/AiCard';
+import WinShortcutCard from './pages/WinShortcut';
 import { LockButton, LockGate, LockProvider, LockSettings } from './pages/Lock';
 import { NoAccess, RemoteCard, RemoteLogin, remoteLogout, useRemoteMe, type RemoteAccount } from './pages/Remote';
 
@@ -235,6 +236,7 @@ export function Settings() {
         </ul>
       </div>
       {ws === 'real' && <BackupCard />}
+      {ws === 'real' && <WinShortcutCard />}
       {ws === 'real' && <LockSettings />}
       {ws === 'real' && <RemoteCard />}
       <AiCard readOnly={ws === 'sample'} />
