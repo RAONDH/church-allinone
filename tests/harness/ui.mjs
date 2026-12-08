@@ -720,11 +720,11 @@ export async function runUi() {
         await hub.put(`${S}/bulletin/style`, { myStyles: [] });
         noErrors('주보 꾸미기');
       }],
-      ['주보 기본 스타일 24가지(예제): 어느 스타일을 골라도 예제 주보 2단·4면이 종이를 넘치지 않고 화면 오류가 없다', async () => {
+      ['주보 기본 스타일 26가지(예제): 어느 스타일을 골라도 예제 주보 2단·4면이 종이를 넘치지 않고 화면 오류가 없다', async () => {
         const wk = await sampleWeek();
         const S = '/api/ws/sample';
         const themes = (await hub.get(`${S}/bulletin/style`)).data.themes;
-        eq(themes.length, 24, '스타일 수');
+        eq(themes.length, 26, '스타일 수');
         const bad = [];
         const p2 = await browser.newPage();
         try {
@@ -740,6 +740,39 @@ export async function runUi() {
         } finally { await p2.close(); }
         eq(bad, [], '넘치는 스타일');
         noErrors('주보 기본 스타일');
+      }],
+      ['휴대폰 주보 인포그래픽 × 기본 스타일 26가지(예제): 어느 스타일이든 표제 카드 글자와 카드 글자가 바탕과 충분히 구별되고(명도 대비), 강조색이 스타일을 따라가며, 화면 오류가 없다', async () => {
+        const wk = await sampleWeek();
+        const S = '/api/ws/sample';
+        const themes = (await hub.get(`${S}/bulletin/style`)).data.themes;
+        const bad = [], heroes = new Set();
+        const p2 = await browser.newPage();
+        await p2.setViewport({ width: 390, height: 844 });
+        try {
+          for (const t of themes) {
+            const { token } = (await hub.post(`${S}/bulletin/style/preview`, { theme: t.id })).data;
+            await p2.goto(U(`${S}/weeks/${wk}/bulletin?format=mobile&look=${token}`), { waitUntil: 'load' });
+            const r = await p2.evaluate(() => {
+              const nums = (s) => [...String(s).matchAll(/rgba?\(([^)]+)\)|color\(srgb ([^)]+)\)/g)].map((m) => m[1] ? m[1].split(/[ ,/]+/).slice(0, 3).map(Number) : m[2].split(/[ /]+/).slice(0, 3).map((x) => Number(x) * 255));
+              const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+              const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+              const hero = document.querySelector('.ig-hero'), title = document.querySelector('.ig-title');
+              if (!hero || !title) return { missing: true };
+              const ends = nums(getComputedStyle(hero).backgroundImage);
+              const ink = nums(getComputedStyle(title).color)[0];
+              const sec = document.querySelector('section[data-b=ann]') || document.querySelector('section');
+              const secBg = nums(getComputedStyle(sec).backgroundColor)[0], secInk = nums(getComputedStyle(sec.querySelector('li,p,span') || sec).color)[0];
+              return { hero: ends.map((e) => ratio(e, ink)), card: ratio(secBg, secInk), bg: getComputedStyle(hero).backgroundImage };
+            });
+            if (r.missing) { bad.push(`${t.name}: 표제 카드 없음`); continue; }
+            heroes.add(r.bg);
+            if (Math.min(...r.hero) < 3) bad.push(`${t.name}: 표제 글자 대비 ${Math.min(...r.hero).toFixed(2)}`);
+            if (r.card < 4.5) bad.push(`${t.name}: 카드 글자 대비 ${r.card.toFixed(2)}`);
+          }
+        } finally { await p2.close(); }
+        eq(bad, [], '잘 안 보이는 스타일');
+        ok(heroes.size >= 15, '스타일마다 표제 카드 색이 달라짐', heroes.size);
+        noErrors('인포그래픽 스타일');
       }],
       ['주보 여백(예제): 2단·4면 모두 사방 안쪽 여백과 단 사이 간격을 넉넉히 두고(인쇄할 때도 같음) 본문 글자를 키웠으며, 예제 주보는 넘치지 않는다', async () => {
         ok(PAD >= 7 && GAP >= 18 && FONT >= 12.5, '여백·간격·글자 크기 값', { PAD, GAP, FONT });

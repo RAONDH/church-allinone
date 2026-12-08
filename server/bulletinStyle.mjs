@@ -298,6 +298,31 @@ blockquote{background:#fbf0ef;border-left:4px solid #a3222a;border-radius:0}
 table.serve th{color:#1f6b3a}
 .cover{border:3px double #1f6b3a;background:linear-gradient(#ffffff,#fbeeee)}`,
   },
+  // ── 파스텔·자연 색 (휴대폰 인포그래픽 주보의 표제 카드·강조·번호 색도 함께 정한다: --ig-*) ──
+  pastelSpring: {
+    name: '파스텔 봄빛',
+    css: `:root{--a:#7486c2;--al:#eef1fa;--ink:#3d4256;--muted:#7f8498;--ig-hero1:#f8d9e6;--ig-hero2:#d3e4f8;--ig-hero-ink:#444a66;--ig-hl:#f6c3a3;--ig-bg:#f8f5f2;--ig-soft:#eef1fa;--ig-foot:#ece6f4;--ig-foot-ink:#4c5170;--ig-c1:#7486c2;--ig-c2:#d98a95;--ig-c3:#6aa88f;--ig-c4:#a189c9;--ig-line:#ebe6ef}
+header{border-bottom:2px solid #f2c9d8}
+.church{color:#5f6fae}
+h3{border-left:none;background:#eef1fa;color:#5f6fae;padding:2px 12px;border-radius:999px}
+.order li{border-bottom:1px dotted #d9d3e3}
+blockquote{background:#fdf0f4;border-radius:10px}
+table.serve th{color:#7486c2}
+.info{border-top:none;background:#f6f2fa;border-radius:8px;padding:8px 6px}
+.cover{border-color:#e9b9cb;background:linear-gradient(#fdf3f7,#eaf1fb)}`,
+  },
+  forestNature: {
+    name: '자연 숲빛',
+    css: `:root{--a:#6f8f6a;--al:#eef3ea;--ink:#3b4236;--muted:#7a8172;--ig-hero1:#dfe9d6;--ig-hero2:#f3e9d6;--ig-hero-ink:#3f4a39;--ig-hl:#e8c27a;--ig-bg:#f6f4ee;--ig-soft:#eef3ea;--ig-foot:#e7e3d6;--ig-foot-ink:#4a5243;--ig-c1:#6f8f6a;--ig-c2:#c08a5c;--ig-c3:#5f8f8f;--ig-c4:#9a8a63;--ig-line:#e6e2d6}
+header{border-bottom:2px solid #c9d8bf}
+.church{color:#55704f}
+h3{border-left:none;border-bottom:2px solid #c9d8bf;color:#55704f;padding:0 0 2px}
+.order li{border-bottom:1px dotted #cfd6c5}
+blockquote{background:#f5efe2;border-radius:10px}
+table.serve th{color:#6f8f6a}
+.info{border-top:none;background:#f1eee4;border-radius:8px;padding:8px 6px}
+.cover{border-color:#b9cdb0;background:linear-gradient(#f7faf3,#f5eedf)}`,
+  },
   // ── 조합으로 만든 기본 스타일 10가지 (단 바탕·가운데 제목·점선 이음 등 여러 모양) ──
   slatePanel: combo('회청 진한 왼쪽 단', { color: 'slate', heading: 'center', order: 'leader', panel: 'leftDark', info: 'box' }),
   slateSoft: combo('회청 옅은 오른쪽 단', { color: 'slate', heading: 'center', order: 'leader', panel: 'rightTint', info: 'box' }),

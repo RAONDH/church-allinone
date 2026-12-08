@@ -1008,7 +1008,7 @@ export async function runApi() {
         const wk = (await get(S)).data.weeks.find((w) => w.wc?.serviceId);
         const B = `${S}/weeks/${wk.id}/bulletin`;
         const v0 = expectStatus(await get(`${S}/bulletin/style`), 200, '꾸밈 목록');
-        eq(v0.themes.map((t) => t.id), ['basic', 'warm', 'classic', 'modern', 'bandGray', 'bandNavy', 'bandGreen', 'card', 'pastel', 'paper', 'burgundy', 'mono', 'purple', 'christmas', 'slatePanel', 'slateSoft', 'mochaTag', 'mochaDark', 'navyClean', 'goldThanks', 'burgundyBox', 'monoLeader', 'greenStripe', 'purpleSoft'], '기본 스타일 목록 (처음 4가지 + 주보 모양 10가지 + 조합 10가지)');
+        eq(v0.themes.map((t) => t.id), ['basic', 'warm', 'classic', 'modern', 'bandGray', 'bandNavy', 'bandGreen', 'card', 'pastel', 'paper', 'burgundy', 'mono', 'purple', 'christmas', 'pastelSpring', 'forestNature', 'slatePanel', 'slateSoft', 'mochaTag', 'mochaDark', 'navyClean', 'goldThanks', 'burgundyBox', 'monoLeader', 'greenStripe', 'purpleSoft'], '기본 스타일 목록 (처음 4가지 + 주보 모양 10가지 + 파스텔·자연 2가지 + 조합 10가지)');
         eq(v0.theme, 'basic', '처음에는 기본 모양');
         const plain = (await get(`${B}?format=print`)).data;
         ok(!plain.includes('주보 꾸미기'), '기본 모양에는 꾸밈을 덧붙이지 않음');
