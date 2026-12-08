@@ -7,6 +7,9 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
 const HUB = path.resolve(__dirname, '..');
+// 맥에서만 도는 배포·설치 스크립트를 실제로 돌려 보는 점검은 맥(과 리눅스)에서만 한다.
+// 윈도우의 bash 에는 ditto·plutil 같은 맥 도구가 없고 한글 출력이 깨져, 스크립트가 맞아도 실패로 나온다 (릴리스는 맥에서만 만든다).
+const onlyUnix = it.skipIf(process.platform === 'win32');
 const sh = (f: string) => fs.readFileSync(path.join(HUB, 'installer', f), 'utf8');
 
 describe('배포 스크립트', () => {
@@ -24,7 +27,7 @@ describe('배포 스크립트', () => {
       expect({ f, stops: /tests\/run\.js[^\n]*\|\|[^\n]*exit 1/.test(s) }).toEqual({ f, stops: true });
     }
   });
-  it('맥 묶음: 예배송출은 공개 릴리스의 맥 파일을 받아 확인값을 맞춰 보고, 이 맥 앱은 새 이름(라온예배송출.app)·옛 이름 모두 찾으며 예배송출이 아닌 앱은 넣지 않는다', () => {
+  onlyUnix('맥 묶음: 예배송출은 공개 릴리스의 맥 파일을 받아 확인값을 맞춰 보고, 이 맥 앱은 새 이름(라온예배송출.app)·옛 이름 모두 찾으며 예배송출이 아닌 앱은 넣지 않는다', () => {
     const src = sh('make-package.sh');
     expect(src).toContain('WorshipCaster-mac.zip');
     expect(src).toMatch(/SHA256SUMS\.txt[\s\S]*shasum -a 256 "\$CMZ\.part"[\s\S]*exit 1/);
@@ -50,7 +53,7 @@ describe('배포 스크립트', () => {
       expect({ status: b.r.status, apps: b.apps }).toEqual({ status: 0, apps: [] });
     } finally { fs.rmSync(d, { recursive: true, force: true }); }
   });
-  it('맥 설치: 예배송출을 새 이름(라온예배송출.app)으로 설치하고, 새 이름이든 옛 이름(예배송출.app)이든 이미 있으면 그대로 둔다', () => {
+  onlyUnix('맥 설치: 예배송출을 새 이름(라온예배송출.app)으로 설치하고, 새 이름이든 옛 이름(예배송출.app)이든 이미 있으면 그대로 둔다', () => {
     const src = sh('install.sh');
     const part = src.slice(src.indexOf('# ── 3) 예배송출'), src.indexOf('# ── 4)'));
     const helpers = 'say(){ :; }; ok(){ echo "OK $1"; }; warn(){ echo "WARN $1"; }; fail(){ echo "FAIL $1"; exit 1; }';
@@ -106,7 +109,7 @@ describe('배포 안전장치', () => {
     git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'x');
     return { d, git, run: () => spawnSync('bash', [path.join(d, 'installer', 'make-release.sh'), path.join(d, 'out')], { encoding: 'utf8', env: { ...process.env, ALLOW_DIRTY: '' } }) };
   };
-  it('커밋하지 않은 변경이 있거나 같은 버전 태그가 이미 있으면 릴리스 파일을 만들지 않는다', () => {
+  onlyUnix('커밋하지 않은 변경이 있거나 같은 버전 태그가 이미 있으면 릴리스 파일을 만들지 않는다', () => {
     const r = fakeRepo();
     try {
       fs.writeFileSync(path.join(r.d, 'new.txt'), 'x');

@@ -346,7 +346,11 @@ function RecorderDialog({ types, st, onSetup, onClose, reload }: { types: string
       mRef.current = '';
       // 녹음 끝 → 바로 초안: 이 맥에서 받아 적고(Whisper) 이어서 AI가 정리. 녹취 준비가 안 됐으면 메모만으로라도 정리
       if (ready) { setMsg('녹취를 시작했습니다…'); await api(`${base}/minutes/${id}/transcribe`, { method: 'POST', body: { auto } }); }
-      else if (auto && notesRef.current.trim()) await api(`${base}/minutes/${id}/summarize`, { method: 'POST', body: {} }).catch(() => {});
+      // 녹취 준비가 안 됐으면 메모만으로 정리하되, 연결된 AI가 있을 때만 (없으면 요청하지 않음 — '연결된 AI가 없습니다' 오류를 내지 않게)
+      else if (auto && notesRef.current.trim()) {
+        const ai = await api<{ provider: string | null }>('/api/ai').catch(() => null);
+        if (ai?.provider) await api(`${base}/minutes/${id}/summarize`, { method: 'POST', body: {} }).catch(() => {});
+      }
       await reload();
       setMode('done');
       setMsg(ready ? `녹취를 시작했습니다. 회의록 목록에서 진행 상황이 보이고, 끝나면 ${auto ? 'AI가 이어서 정리합니다' : '녹취록이 들어갑니다'}. 이 창은 닫아도 됩니다.` : '녹음 파일을 회의록에 저장했습니다. 녹취 준비를 마친 뒤 회의록을 열어 "녹취하고 AI로 정리"를 누르세요.');
