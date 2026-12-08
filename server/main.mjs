@@ -16,6 +16,7 @@ import { peopleApi } from './people.mjs';
 import { financeApi } from './finance.mjs';
 import { adminApi, fetchGcal, minutesBusy } from './admin.mjs';
 import { makeUpdater, pruneOldVersions } from './update.mjs';
+import { ensureWinShortcut } from './winShortcut.mjs';
 import { bootingFile } from './boot.mjs';
 import { makeBackups } from './backup.mjs';
 import { makeLock, areaOf } from './lock.mjs';
@@ -227,6 +228,14 @@ async function api(req, res, url) {
   let r;
 
   if (p === '/api/health') return send(res, 200, { ok: true, version: VERSION, pid: process.pid });
+  // 윈도우 바로 가기: 설정에서 '바탕화면 아이콘 다시 만들기'
+  if (p === '/api/win-shortcut' && req.method === 'GET') return send(res, 200, { windows: WIN });
+  if (p === '/api/win-shortcut' && req.method === 'POST') {
+    if (!WIN) throw new HttpError(400, '윈도우에서만 만들 수 있습니다.');
+    const r = await ensureWinShortcut({ dataDir: DATA_DIR, bundleDir: BUNDLE_DIR, iconSrc: path.join(ROOT, 'dist', 'app.ico'), force: true });
+    if (r.skipped === 'no-launcher') throw new HttpError(400, `실행 파일('라온 교회 올인원 실행.cmd')을 찾지 못했습니다: ${BUNDLE_DIR}`);
+    return send(res, 200, r);
+  }
   // ── 교회 와이파이로 쓰기: 켜기·주소·사람별 계정 (교회 PC에서만) ──
   if (p === '/api/remote/me' && req.method === 'GET') return send(res, 200, req.remote ? { remote: true, account: remote.pub(req.remote), areas: REMOTE_AREAS } : { remote: false });
   if (p.startsWith('/api/remote/')) {
@@ -974,6 +983,10 @@ server.on('listening', () => {
   delete process.env.HUB_WAIT_PORT;
   fs.rmSync(bootingFile(DATA_DIR), { force: true });   // 끝까지 켜졌다는 표시 (server/index.mjs)
   try { pruneOldVersions(DATA_DIR, VERSION); } catch (e) { console.error('[업데이트] 옛 버전 정리 실패:', e.message); }
+  // 윈도우: 바탕화면·시작 메뉴 바로 가기를 처음 한 번 만든다 (server/winShortcut.mjs)
+  ensureWinShortcut({ dataDir: DATA_DIR, bundleDir: BUNDLE_DIR, iconSrc: path.join(ROOT, 'dist', 'app.ico') })
+    .then((r) => { if (r.made.length) console.log(`[바로 가기] 만들었습니다: ${r.made.join(', ')}`); })
+    .catch((e) => console.error('[바로 가기] 만들지 못했습니다:', e.message));
   console.log(`라온 교회 올인원 ${VERSION}: http://localhost:${PORT}  (예배송출 연결: ${spaces.real.wc().base})`);
 });
 server.listen(PORT, '127.0.0.1');
