@@ -874,6 +874,30 @@ export async function runUi() {
         eq(await size(), 16, '끈 뒤 글자 크기');
         noErrors('왼쪽 메뉴');
       }],
+      ['이번 주 준비함(휴대폰 크기): 준비 목록의 단추가 찌그러지지 않고 그 줄 오른쪽 위에 한 줄로 보인다', async () => {
+        await page.setViewport({ width: 390, height: 844 });
+        try {
+          const wk = await sampleWeek();
+          const w = (await hub.get(`/api/ws/sample/weeks/${wk}`)).data.week;
+          // 예제 예배를 이번 주일로 옮겨 홈 화면에 준비 목록이 나오게 (끝나면 되돌림)
+          const now = new Date(); const sun = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ((7 - now.getDay()) % 7));
+          const ymd = `${sun.getFullYear()}-${String(sun.getMonth() + 1).padStart(2, '0')}-${String(sun.getDate()).padStart(2, '0')}`;
+          await hub.put(`/api/ws/sample/weeks/${wk}`, { date: ymd });
+          try {
+            await go('/?ws=sample');
+            await page.waitForSelector('.step > button', { timeout: 8000 });
+            const rows = await page.$$eval('.step', (xs) => xs.filter((li) => li.querySelector(':scope > button')).map((li) => {
+              const b = li.querySelector(':scope > button').getBoundingClientRect(), l = li.querySelector('.step-label').getBoundingClientRect(), t = li.querySelector('.step-text').getBoundingClientRect();
+              return { label: li.querySelector('.step-label').textContent, bw: Math.round(b.width), bh: Math.round(b.height), sameRow: Math.abs((b.top + b.bottom) / 2 - (l.top + l.bottom) / 2) < 14, textBelow: t.top >= l.bottom - 2 };
+            }));
+            ok(rows.length >= 2, '단추가 있는 준비 줄', rows);
+            const bad = rows.filter((r) => r.bw < 60 || r.bh > 48 || !r.sameRow || !r.textBelow);
+            eq(bad, [], '찌그러지거나 자리가 어긋난 단추 (너비 60px 이상·한 줄 높이·이름과 같은 줄·설명은 아래)');
+            ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), '옆으로 넘치지 않음');
+          } finally { await hub.put(`/api/ws/sample/weeks/${wk}`, { date: w.date }); }
+        } finally { await page.setViewport({ width: 1280, height: 900 }); }
+        noErrors('휴대폰 준비 목록');
+      }],
       ['왼쪽 메뉴(휴대폰 크기): 메뉴는 접혀 있다가 [메뉴]로 펼치고, 고르면 다시 접힌다', async () => {
         await page.setViewport({ width: 390, height: 844 });
         try {
