@@ -1,7 +1,7 @@
 // 주보 점검: 설교 요약 꺼내기, 이번 주 글 길이 (임시 자료만 씀)
 import { describe, expect, it } from 'vitest';
 // @ts-ignore 서버 모듈은 JS
-import { summaryParts, cleanWeekBlock, WEEK_BLOCK_MAX } from '../server/bulletin.mjs';
+import { summaryParts, cleanWeekBlock, WEEK_BLOCK_MAX, outlined, bulletinData, bulletinHtml } from '../server/bulletin.mjs';
 
 describe('주보', () => {
   it('설교 요약: 첫머리의 제목·본문 줄만 빼고, 가운데점(·)이 든 본문 문장은 그대로 둔다', () => {
@@ -43,5 +43,29 @@ describe('주보 그림 정리', () => {
     const db: any = { bulletin: {}, weeks: { w1: { bulletin: { blocks: { photo: { img: id('a'), imgs: [id('a'), id('b'), id('c')] } } } }, w2: { bulletin: { blocks: { photo: { img: id('d') } } } } }, bulletinImages: Object.fromEntries(['a', 'b', 'c', 'd', 'e'].map((c) => [id(c), { at: old }])) };
     pruneImages(db);
     expect(Object.keys(db.bulletinImages).sort()).toEqual(['a', 'b', 'c', 'd'].map(id));
+  });
+});
+
+describe('휴대폰 주보 읽기 편하게', () => {
+  const make = (text: string) => {
+    const week = { id: 'w1', date: '2026-12-20', name: '주일 예배', announcements: ['성탄 예배'], bulletin: { blocks: { summary: { text } } } };
+    return bulletinData({ db: { church: { name: '시험교회' }, bulletin: {}, after: {} }, week, order: [] });
+  };
+  it('번호 붙은 줄: 큰 번호(1. 가.)와 작은 번호(1) (1) 가))를 나눠 가지런히 놓고, 번호 없는 글은 그대로 둔다', () => {
+    const h = outlined('1. 첫째\n  1) 작은 번호\n(2) 괄호 번호\n이어지는 글\n\n가. 한글 번호');
+    expect({
+      big: (h.match(/class="ol1"/g) || []).length, small: (h.match(/class="ol2"/g) || []).length,
+      plain: h.includes('<p class="olp">이어지는 글</p>'), gap: h.includes('olgap'), num: h.includes('<b class="on">1.</b><span>첫째</span>'),
+    }).toEqual({ big: 2, small: 2, plain: true, gap: true, num: true });
+    expect(outlined('번호 없는 글\n<b>굵게</b>')).toBe('<p>번호 없는 글<br>&lt;b&gt;굵게&lt;/b&gt;</p>');
+  });
+  it('글자 크기 단추(가-·가+)는 휴대폰 주보에만 있고, 종이 주보(2단·접는 4면)와 편집 창에는 없다. 종이 주보의 설교 요약 모양은 그대로', () => {
+    const d = make('1. 첫째\n2. 둘째');
+    const mobile = bulletinHtml(d, 'mobile'), edit = bulletinHtml(d, 'mobile', { edit: true });
+    const print = bulletinHtml(d, 'print'), fold = bulletinHtml(d, 'fold4');
+    expect({ mobile: mobile.includes('class="fs"'), edit: edit.includes('class="fs"'), print: print.includes('class="fs"'), fold: fold.includes('class="fs"') })
+      .toEqual({ mobile: true, edit: false, print: false, fold: false });
+    expect({ mobileOl: mobile.includes('class="ol1"'), printOl: print.includes('class="ol1"'), foldOl: fold.includes('class="ol1"'), printText: print.includes('1. 첫째<br>2. 둘째') })
+      .toEqual({ mobileOl: true, printOl: false, foldOl: false, printText: true });
   });
 });

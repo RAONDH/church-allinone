@@ -541,6 +541,25 @@ export async function runUi() {
           noErrors('주보 편집 휴대폰 미리보기');
         } finally { await hub.put('/api/ws/sample/bulletin', before); }
       }],
+      ['휴대폰 주보(예제): 가+ 단추로 글자가 커지고, 다시 열어도 그 크기를 기억한다. 가- 로 되돌린다', async () => {
+        const wk = await sampleWeek();
+        const p2 = await browser.newPage();
+        const errs = []; p2.on('pageerror', (e) => errs.push(String(e.message)));
+        try {
+          await p2.setViewport({ width: 390, height: 844 });
+          await p2.goto(U(`/api/ws/sample/weeks/${wk}/bulletin?format=mobile`), { waitUntil: 'load' });
+          const size = () => p2.evaluate(() => [parseFloat(getComputedStyle(document.documentElement).fontSize), parseFloat(getComputedStyle(document.querySelector('main.m section[data-b]')).fontSize)]);
+          const [root0, sec0] = await size();
+          await p2.click('.fs button[data-fs="1"]'); await p2.click('.fs button[data-fs="1"]');
+          const [root1, sec1] = await size();
+          ok(root1 > root0 && sec1 > sec0, `가+ 두 번에 글자가 커짐 (처음 ${root0}/${sec0}px → ${root1}/${sec1}px)`);
+          await p2.reload({ waitUntil: 'load' });
+          eq((await size())[0], root1, '다시 열어도 고른 글자 크기');
+          for (let i = 0; i < 2; i++) await p2.click('.fs button[data-fs="-1"]');
+          eq((await size())[0], root0, '가- 두 번에 처음 크기');
+          eq(errs, [], '휴대폰 주보 화면 오류');
+        } finally { await p2.evaluate(() => { try { localStorage.removeItem('allinone-bulletin-fs'); } catch { /* 없음 */ } }).catch(() => {}); await p2.close(); }
+      }],
       ['주보(예제): 결과물 탭에서 인쇄용 주보를 열 수 있고, A4 가로 한 장으로 인쇄된다', async () => {
         const wk = await sampleWeek();
         await hub.put('/api/ws/sample/bulletin', { ...(await hub.get('/api/ws/sample/bulletin')).data, paper: true });   // 종이 주보 단추는 켠 교회에만 보임

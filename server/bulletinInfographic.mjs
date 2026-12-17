@@ -59,7 +59,7 @@ const V = {
 const tint = (c) => `color-mix(in srgb,${c} 13%,#fff)`;
 export const INFO_CSS = `
 body[data-mlook=info]{background:${V.bg}}
-body[data-mlook=info] .m{word-break:keep-all;overflow-wrap:anywhere;max-width:560px;margin:0 auto;padding:14px 14px 34px;background:transparent;min-height:100vh;font-size:16px;color:${V.ink}}
+body[data-mlook=info] .m{word-break:keep-all;overflow-wrap:anywhere;max-width:560px;margin:0 auto;padding:14px 14px 34px;background:transparent;min-height:100vh;font-size:1rem;color:${V.ink}}
 .ig-hero{position:relative;overflow:hidden;text-align:center;border:0;margin:0 0 14px;padding:28px 20px 26px;border-radius:24px;color:${V.heroInk};background:linear-gradient(150deg,${V.hero1} 0%,${V.hero2} 115%);box-shadow:0 10px 26px rgba(20,20,60,.16)}
 .ig-hero::before{content:'';position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.12) 1px,transparent 1px);background-size:18px 18px;pointer-events:none}
 .ig-hero>*{position:relative;z-index:1}

@@ -8,6 +8,24 @@ import { cleanMobileLook, infoHero, withIcons, INFO_CSS } from './bulletinInfogr
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const str = (v, n) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, n);
 const lines = (s) => esc(s).split('\n').join('<br>');
+// 번호 붙은 줄을 가지런히 (휴대폰 주보): '1.' '2.' 같은 큰 번호는 색 번호를 왼쪽에 두고 줄이 바뀌어도 글이 번호 오른쪽에 맞게,
+// '1)' '(1)' '가)' 같은 작은 번호는 한 칸 들여서. 번호가 없는 줄은 그대로 (빈 줄은 문단 사이 띄우기)
+const NUM1 = /^\s*(\d{1,2}[.．]|[가-하][.．])\s+(.+)$/, NUM2 = /^\s*(\d{1,2}\)|\(\d{1,2}\)|[가-하]\)|\([가-하]\))\s+(.+)$/;
+export function outlined(t) {
+  const ls = String(t ?? '').replace(/\r/g, '').trim().split('\n');
+  if (!ls.some((l) => NUM1.test(l) || NUM2.test(l))) return `<p>${lines(ls.join('\n'))}</p>`;
+  return `<div class="ol">${ls.map((l) => {
+    const a = NUM1.exec(l), b = !a && NUM2.exec(l);
+    if (a) return `<p class="ol1"><b class="on">${esc(a[1])}</b><span>${esc(a[2])}</span></p>`;
+    if (b) return `<p class="ol2"><b class="on">${esc(b[1])}</b><span>${esc(b[2])}</span></p>`;
+    return l.trim() ? `<p class="olp">${esc(l.trim())}</p>` : '<p class="olgap"></p>';
+  }).join('')}</div>`;
+}
+// 휴대폰 주보의 글자 크기 단추 (가-·가+). 고른 크기는 그 휴대폰에 기억한다 (저장이 막혀 있으면 이번에만)
+const FS_STEPS = [0.9, 1, 1.12, 1.25, 1.4, 1.6];
+const fontTools = () => `<div class="fs" role="group" aria-label="글자 크기"><button type="button" data-fs="-1" aria-label="글자 작게">가<sup>−</sup></button><button type="button" data-fs="1" aria-label="글자 크게">가<sup>+</sup></button></div><script>(function(){var S=${JSON.stringify(FS_STEPS)},K='allinone-bulletin-fs',i=1;try{var v=+localStorage.getItem(K);if(v>=0&&v<S.length&&localStorage.getItem(K)!==null)i=v}catch(e){}function set(n){i=Math.max(0,Math.min(S.length-1,n));document.documentElement.style.fontSize=(16*S[i])+'px';document.documentElement.setAttribute('data-fs',String(i));try{localStorage.setItem(K,String(i))}catch(e){}}set(i);[].forEach.call(document.querySelectorAll('.fs button'),function(b){b.addEventListener('click',function(){set(i+(+b.getAttribute('data-fs')))})})})();</script>`;
+const FS_CSS = `body{font-size:1rem}.fs{position:fixed;right:14px;bottom:16px;z-index:20;display:flex;gap:2px;padding:4px;border-radius:999px;background:rgba(20,22,30,.82);box-shadow:0 4px 14px #0003}.fs button{font:700 15px/1 'Apple SD Gothic Neo','Malgun Gothic',sans-serif;color:#fff;background:transparent;border:0;border-radius:999px;min-width:44px;min-height:40px;cursor:pointer}.fs button:last-child{font-size:20px}.fs sup{font-size:.6em;margin-left:1px}.fs button:active{background:#ffffff26}.m{padding-bottom:84px}@media print{.fs{display:none}}
+.ol p{margin:0 0 .25em}.ol .ol1,.ol .ol2{display:flex;gap:.3em;align-items:baseline}.ol .ol1{font-weight:700;margin-top:.35em}.ol .ol2{padding-left:1.3em}.ol .on{flex:none;min-width:1.3em;color:var(--a);font-weight:800}.ol .ol2 .on{min-width:1.7em;font-weight:700}.ol .olp{padding-left:1.6em}.ol .olgap{height:.45em}`;
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 const day = (d) => { const x = new Date(`${d}T00:00:00`); return `${x.getMonth() + 1}월 ${x.getDate()}일 (${DOW[x.getDay()]})`; };
 const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
@@ -223,7 +241,9 @@ export function bulletinHtml(d, format = 'print', { edit = false } = {}) {
   const orderHtml = on('order') && d.order.length
     ? `<ol class="order">${d.order.map((i) => `<li><span>${esc(i.title)}</span>${i.type === 'song' || i.type === 'score' ? '<em>찬양</em>' : ''}</li>`).join('')}</ol>` : '';
   const sermon = `<div class="sermon">${w.passage ? `<p class="passage">${esc(w.passage)}</p>` : ''}${w.sermonTitle ? `<p class="title">「${esc(w.sermonTitle)}」</p>` : ''}${church.pastor ? `<p class="by">${esc(pastorName(church.pastor))}</p>` : ''}${w.prayerLeader ? `<p class="small">대표 기도: ${esc(w.prayerLeader)}</p>` : ''}${!orderHtml && songs.length ? `<p class="small">찬양: ${songs.map((x) => esc(x.title)).join(', ')}</p>` : ''}</div>`;
-  const summary = on('summary') && (d.summary.body || d.summary.key) ? `${d.summary.key ? `<blockquote>${esc(d.summary.key)}</blockquote>` : ''}${d.summary.body ? `<p>${lines(d.summary.body)}</p>` : ''}` : '';
+  // 휴대폰 주보는 번호 붙은 줄을 가지런히 (종이 주보는 지금 모양 그대로)
+  const para = (t) => (format === 'mobile' ? outlined(t) : `<p>${lines(String(t).trim())}</p>`);
+  const summary = on('summary') && (d.summary.body || d.summary.key) ? `${d.summary.key ? `<blockquote>${esc(d.summary.key)}</blockquote>` : ''}${d.summary.body ? para(d.summary.body) : ''}` : '';
   const ann = (w.announcements || []).length ? `<ol class="ann">${w.announcements.map((a) => `<li>${esc(a)}</li>`).join('')}</ol>` : '';
   const serveTable = (x) => `<table class="serve"><tbody>${x.rows.map((r) => `<tr><th>${esc(r.role)}</th><td>${r.who.map(esc).join(', ')}</td></tr>`).join('')}</tbody></table>`;
   const serve = on('serve') && (d.serveThis || d.serveNext)
@@ -242,7 +262,7 @@ export function bulletinHtml(d, format = 'print', { edit = false } = {}) {
     if (id === 'events') return `<ul class="ev">${L(t).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
     if (id === 'sermon') return `<div class="sermon">${L(t).map((x) => `<p>${esc(x)}</p>`).join('')}</div>`;
     if (id === 'info') return L(t).map((x) => `<p>${esc(x)}</p>`).join('');
-    return `<p>${lines(t.trim())}</p>`;
+    return para(t);
   };
   const block = (it) => {
     if (!it.on) return '';
@@ -294,7 +314,7 @@ header.pc .church,header.pc .date,header.pc .motto,header.pc .small{color:#fff}
     const info = cleanMobileLook(s.mobileLook) === 'info';
     const body = info ? `${infoHero({ esc, church, w, s, logo, bg, day })}${withIcons(blocksWhere((x) => x.col === 'L'))}${lockNote(false)}${withIcons(blocksWhere((x) => x.col === 'R'))}` : `${left}${right}`;
     return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${css}
-.m{max-width:560px;margin:0 auto;background:#fff;padding:18px 16px 30px;min-height:100vh}${theme}${info ? INFO_CSS : ''}</style></head><body data-mlook="${info ? 'info' : 'plain'}"><main class="m">${body}</main>${edit ? editScript('mobile') : ''}</body></html>`;
+.m{max-width:560px;margin:0 auto;background:#fff;padding:18px 16px 30px;min-height:100vh}${theme}${info ? INFO_CSS : ''}${FS_CSS}</style></head><body data-mlook="${info ? 'info' : 'plain'}"><main class="m">${body}</main>${edit ? editScript('mobile') : fontTools()}</body></html>`;
   }
   const sheetCss = `@page{size:A4 landscape;margin:8mm}.sheet{width:281mm;height:194mm;margin:12px auto;background:#fff;display:grid;grid-template-columns:1fr 1fr;gap:${GAP}mm;padding:${PAD}mm;box-shadow:0 1px 6px #0002;font-size:${FONT}px;line-height:1.45;overflow:hidden}.sheet section{margin-bottom:8px}.sheet .order li{padding:0}.sheet header{margin-bottom:6px;padding-bottom:4px}.sheet .church{font-size:1.5rem}.sheet h3{font-size:1.06rem}.sheet .logo{max-height:16mm;max-width:45mm}.sheet section.photo img{max-height:48mm}.sheet section.photo.sm img{max-height:32mm}.sheet>div,.sheet .face{line-height:var(--lh,1.45)}.sheet>div section,.sheet .face section{margin-bottom:var(--gap,8px)}
 .sheet>div{overflow:hidden}@media print{body{background:#fff}.sheet{margin:0;box-shadow:none;padding:${PAD}mm;width:auto;height:194mm;break-after:page;page-break-after:always}.sheet:last-of-type{break-after:auto;page-break-after:auto}.tools,.how{display:none}}`;
