@@ -1,7 +1,7 @@
 // 주보 점검: 설교 요약 꺼내기, 이번 주 글 길이 (임시 자료만 씀)
 import { describe, expect, it } from 'vitest';
 // @ts-ignore 서버 모듈은 JS
-import { summaryParts, cleanWeekBlock, WEEK_BLOCK_MAX, outlined, bulletinData, bulletinHtml } from '../server/bulletin.mjs';
+import { summaryParts, cleanWeekBlock, WEEK_BLOCK_MAX, outlined, bulletinData, bulletinHtml, cleanBulletinSettings } from '../server/bulletin.mjs';
 
 describe('주보', () => {
   it('설교 요약: 첫머리의 제목·본문 줄만 빼고, 가운데점(·)이 든 본문 문장은 그대로 둔다', () => {
@@ -67,5 +67,29 @@ describe('휴대폰 주보 읽기 편하게', () => {
       .toEqual({ mobile: true, edit: false, print: false, fold: false });
     expect({ mobileOl: mobile.includes('class="ol1"'), printOl: print.includes('class="ol1"'), foldOl: fold.includes('class="ol1"'), printText: print.includes('1. 첫째<br>2. 둘째') })
       .toEqual({ mobileOl: true, printOl: false, foldOl: false, printText: true });
+  });
+});
+
+describe('접는 4면 소책자 모양·뜯어서 내는 카드 (스마트 주보에서 가져옴)', () => {
+  const make = (bulletin: any) => bulletinData({ db: { church: { name: '시험교회', pastor: '홍길동' }, bulletin, after: {} }, week: { id: 'w1', date: '2026-12-20', name: '주일 예배', sermonTitle: '기다림 끝에 오신 빛', passage: '이사야 9:1-7', announcements: ['성탄 예배'] }, order: [] });
+  it('기본은 지금 모양(테두리 표지)이고 카드는 꺼져 있다. 모르는 모양 값은 기본으로', () => {
+    const s = cleanBulletinSettings({});
+    expect({ fold: s.foldStyle, card: s.showCard, title: s.cardTitle, odd: cleanBulletinSettings({ foldStyle: 'x' }).foldStyle }).toEqual({ fold: 'basic', card: false, title: '마음으로 드리는 고백', odd: 'basic' });
+    const h = bulletinHtml(make({ paper: true }), 'fold4');
+    expect({ cover: h.includes('<div class="cover">'), booklet: h.includes('class="cover2"'), head: h.includes('class="fhead"'), memo: h.includes("m.className='memo'"), card: h.includes('data-b="card"') })
+      .toEqual({ cover: true, booklet: false, head: false, memo: false, card: false });
+  });
+  it('소책자: 큰 제목 표지(마지막 낱말에 색)·면마다 머리줄과 꼬리줄(쪽 번호)·남는 자리 메모 줄, 줄간격 자동 채우기는 쓰지 않는다', () => {
+    const h = bulletinHtml(make({ paper: true, foldStyle: 'booklet', autoFill: true }), 'fold4');
+    expect({
+      title: h.includes('기다림 끝에 오신 <span class="acc">빛</span>'), heads: (h.match(/class="fhead"/g) || []).length, foots: (h.match(/class="ffoot"/g) || []).length,
+      pageNo: h.includes('<b class="fno">3</b>'), memo: h.includes("m.className='memo'"), noAutoFill: h.includes('if(false)for(const p of parts)'),
+    }).toEqual({ title: true, heads: 3, foots: 3, pageNo: true, memo: true, noAutoFill: true });
+  });
+  it('뜯어서 내는 카드: 켜면 종이 주보에 절취선과 적을 칸이 들어가고, 휴대폰 주보에는 들어가지 않는다', () => {
+    const d = make({ paper: true, showCard: true, cardTitle: '새가족 카드', cardItems: '이름 | 연락처\n기도 제목' });
+    const fold = bulletinHtml(d, 'fold4'), print = bulletinHtml(d, 'print'), mobile = bulletinHtml(d, 'mobile');
+    expect({ fold: fold.includes('✂ 절취선') && fold.includes('<h3>새가족 카드</h3>'), fields: (fold.match(/<span><b>/g) || []).length, print: print.includes('data-b="card"'), mobile: mobile.includes('data-b="card"') })
+      .toEqual({ fold: true, fields: 2, print: true, mobile: false });
   });
 });

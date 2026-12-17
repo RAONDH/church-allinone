@@ -581,6 +581,31 @@ export async function runUi() {
         eq(errs, [], '주보 화면 오류');
         noErrors('주보');
       }],
+      ['접는 4면 소책자 모양(예제): 주보 고정 정보에서 고르고 저장하면 큰 제목 표지·머리줄·꼬리줄·메모 줄이 나오고, 앞뒤 2쪽으로 인쇄된다', async () => {
+        const before = (await hub.get('/api/ws/sample/bulletin')).data;
+        try {
+          await hub.put('/api/ws/sample/bulletin', { ...before, paper: true });
+          const wk = await sampleWeek();
+          await go(`/week/${wk}/outputs?ws=sample`);
+          await clickText('주보 고정 정보');
+          await page.waitForSelector('.dialog select[aria-label="접는 4면 모양"]', { timeout: 5000 }).catch(() => { throw new Error('종이 주보를 켰는데 접는 4면 모양 고르기가 없습니다'); });
+          await page.select('.dialog select[aria-label="접는 4면 모양"]', 'booklet');
+          await page.evaluate(() => [...document.querySelectorAll('.dialog button.primary')].find((b) => b.innerText.includes('저장'))?.click());
+          await page.waitForFunction(() => !document.querySelector('.dialog'));
+          eq((await hub.get('/api/ws/sample/bulletin')).data.foldStyle, 'booklet', '저장된 접는 4면 모양');
+          const p2 = await browser.newPage();
+          const errs = []; p2.on('pageerror', (e) => errs.push(String(e.message)));
+          await p2.goto(U(`/api/ws/sample/weeks/${wk}/bulletin?format=fold4`), { waitUntil: 'load' });
+          await p2.waitForSelector('.face .memo', { timeout: 5000 }).catch(() => { throw new Error('남는 자리에 메모 줄이 생기지 않았습니다'); });
+          const got = await p2.evaluate(() => ({ cover: !!document.querySelector('.cover2 .c2title'), heads: document.querySelectorAll('.fhead').length, foots: document.querySelectorAll('.ffoot .fno').length }));
+          eq(got, { cover: true, heads: 3, foots: 3 }, '소책자 표지·머리줄·꼬리줄');
+          const pdf = Buffer.from(await p2.pdf({ format: 'A4', landscape: true, preferCSSPageSize: true, printBackground: true }));
+          await p2.close();
+          eq((pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length, 2, 'A4 가로 앞뒤 쪽수');
+          eq(errs, [], '소책자 주보 화면 오류');
+          noErrors('소책자 주보');
+        } finally { await hub.put('/api/ws/sample/bulletin', before); }
+      }],
       ['접는 4면 주보(예제): 결과물 탭 단추로 열면 A4 가로 앞뒤 2쪽으로 인쇄되고, 넘치는 면이 없다', async () => {
         await hub.put('/api/ws/sample/bulletin', { ...(await hub.get('/api/ws/sample/bulletin')).data, paper: true });   // 종이 주보 단추는 켠 교회에만 보임
         await go(`/week/${await sampleWeek()}/outputs?ws=sample`);

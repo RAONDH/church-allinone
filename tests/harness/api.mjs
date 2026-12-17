@@ -499,9 +499,9 @@ export async function runApi() {
         const wk = (await get(S)).data.weeks.find((w) => w.wc?.serviceId);
         const B = `${S}/weeks/${wk.id}/bulletin`;
         let e = expectStatus(await get(`${B}/blocks`), 200, '편집 창 자료');
-        eq(e.blocks.map((b) => b.id), ['order', 'sermon', 'summary', 'ann', 'photo', 'serve', 'events', 'births', 'info'], '주보 칸 (사진·포스터 칸은 그림을 넣을 때만 나옴)');
+        eq(e.blocks.map((b) => b.id), ['order', 'sermon', 'summary', 'ann', 'photo', 'serve', 'events', 'births', 'info', 'card'], '주보 칸 (사진·포스터 칸은 그림을 넣을 때만 나옴, 뜯어서 내는 카드는 종이 주보 전용)');
         eq(e.blocks.find((b) => b.id === 'ann').auto, (wk.announcements || []).join('\n'), '교회 소식 자동 내용 = 이번 주 광고');
-        eq(e.settings.layout.map((x) => `${x.id}:${x.col}${x.face}`).join(' '), 'order:L2 sermon:L2 summary:L3 ann:R3 photo:R3 serve:R4 events:R4 births:R4 info:R4', '처음 배치는 지금까지의 주보 모양 + 교회 소식 뒤에 사진 칸');
+        eq(e.settings.layout.map((x) => `${x.id}:${x.col}${x.face}`).join(' '), 'order:L2 sermon:L2 summary:L3 ann:R3 photo:R3 serve:R4 events:R4 births:R4 info:R4 card:R4', '처음 배치는 지금까지의 주보 모양 + 교회 소식 뒤에 사진 칸');
         const pos = (h, a, b) => h.indexOf(a) >= 0 && h.indexOf(b) >= 0 && h.indexOf(a) < h.indexOf(b);
         const faceOf = (h, t) => { const i = h.indexOf(`<h3>${t}</h3>`); const m = [...h.slice(0, i).matchAll(/<p class="fno">(\d)<\/p>/g)].pop(); return i < 0 ? null : m?.[1]; };
         // 교회 소식을 맨 앞·왼쪽·2면으로, 설교 요약 끄기

@@ -31,16 +31,17 @@ const day = (d) => { const x = new Date(`${d}T00:00:00`); return `${x.getMonth()
 const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
 export const addDays = (s, n) => { const d = new Date(`${s}T00:00:00`); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-export const BULLETIN_DEFAULTS = { address: '', phone: '', worshipTimes: '', account: '', motto: '', mottoVerse: '', logo: '', coverPhoto: '', coverBanner: true, autoFill: true, paper: false, mobileLook: 'info', showOrder: true, showSummary: true, showServe: true, showEvents: true, showBirthdays: false };
+export const BULLETIN_DEFAULTS = { address: '', phone: '', worshipTimes: '', account: '', motto: '', mottoVerse: '', logo: '', coverPhoto: '', coverBanner: true, autoFill: true, paper: false, mobileLook: 'info', foldStyle: 'basic', cardTitle: '마음으로 드리는 고백', cardItems: '이름 | 목장·셀\n은혜와 깨달음\n기도 제목', showOrder: true, showSummary: true, showServe: true, showEvents: true, showBirthdays: false, showCard: false };
 
 // 주보의 칸: [id, 제목, 켜고 끄는 예전 설정 이름]. 표지(교회 이름·날짜)는 늘 맨 위(4면은 1면)에 있다
 export const BLOCKS = [
   ['order', '예배 순서', 'showOrder'], ['sermon', '오늘의 말씀', null], ['summary', '설교 요약', 'showSummary'], ['ann', '교회 소식', null], ['photo', '사진·포스터', null],
   ['serve', '섬기는 분들', 'showServe'], ['events', '다음 주 일정', 'showEvents'], ['births', '생일을 축하합니다', 'showBirthdays'], ['info', '교회 안내', null],
+  ['card', '뜯어서 내는 카드', 'showCard'],   // 종이 주보에만 (절취선 아래에 이름·은혜·기도 제목을 적어 내는 칸)
 ];
 const TITLE = Object.fromEntries(BLOCKS.map(([id, t]) => [id, t]));
 // 기본 배치 = 지금까지의 주보 모양 (2단: 왼쪽 L·오른쪽 R / 접는 4면: 2·3·4면)
-const DEFAULT_PLACE = { order: ['L', 2], sermon: ['L', 2], summary: ['L', 3], ann: ['R', 3], photo: ['R', 3], serve: ['R', 4], events: ['R', 4], births: ['R', 4], info: ['R', 4] };
+const DEFAULT_PLACE = { order: ['L', 2], sermon: ['L', 2], summary: ['L', 3], ann: ['R', 3], photo: ['R', 3], serve: ['R', 4], events: ['R', 4], births: ['R', 4], info: ['R', 4], card: ['R', 4] };
 /** 칸 배치 정리: 순서대로 { id, on, col: 'L'|'R', face: 2|3|4, size: 's'|'n'|'l'|'xl' (작게·보통·크게·아주 크게) }. 모르는 칸은 빼고 빠진 칸은 기본 자리로 뒤에 붙인다 */
 export const SIZES = ['s', 'n', 'l', 'xl'];
 const SIZE_CLASS = { s: 'sm', n: '', l: 'lg', xl: 'xl' };
@@ -64,7 +65,10 @@ export function cleanBulletinSettings(b = {}) {
     address: t('address', 200), phone: t('phone', 60), worshipTimes: t('worshipTimes', 600), account: t('account', 120), motto: t('motto', 100), mottoVerse: t('mottoVerse', 200), logo: IMG_ID.test(b.logo || '') ? b.logo : '', coverPhoto: IMG_ID.test(b.coverPhoto || '') ? b.coverPhoto : '', coverBanner: b.coverBanner !== false, autoFill: b.autoFill !== false, ...cleanStyleSettings(b),
     mobileLook: cleanMobileLook(b.mobileLook),   // 휴대폰 주보 모양: info(인포그래픽, 기본) · plain(글 모양)
     paper: b.paper === true,   // 종이 주보(인쇄용·접는 4면) 단추를 보일지. 기본은 휴대폰 주보만
-    showOrder: on('order'), showSummary: on('summary'), showServe: on('serve'), showEvents: on('events'), showBirthdays: on('births'),
+    // 접는 4면 모양: basic(지금까지) · booklet(소책자: 큰 제목 표지, 면마다 머리줄·꼬리줄, 남는 자리는 메모 줄)
+    foldStyle: b.foldStyle === 'booklet' ? 'booklet' : 'basic',
+    cardTitle: t('cardTitle', 40) || BULLETIN_DEFAULTS.cardTitle, cardItems: str(b.cardItems ?? BULLETIN_DEFAULTS.cardItems, 300).split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 6).join('\n'),
+    showOrder: on('order'), showSummary: on('summary'), showServe: on('serve'), showEvents: on('events'), showBirthdays: on('births'), showCard: on('card'),
     layout,
   };
 }
@@ -192,8 +196,8 @@ const pastorName = (p) => (/(목사|전도사|선교사)$/.test(p.trim()) ? p : 
 function fitScript(kind, auto) {
   return `<script>addEventListener('load',()=>{const sh=document.querySelector('.sheet');const lh=parseFloat(getComputedStyle(sh).lineHeight)||17;let parts;
 if('${kind}'==='print'){const m=document.createElement('div');m.style.height='${PRINT_ROOM_MM}mm';document.body.appendChild(m);const room=m.getBoundingClientRect().height;m.remove();parts=[...document.querySelectorAll('.sheet>div')].map((c,i)=>({name:i?'오른쪽 단':'왼쪽 단',key:i?'R':'L',el:c,room}));}
-else parts=[...document.querySelectorAll('.face')].map(f=>{const n=+((f.querySelector('.fno')||{}).textContent||1);return{name:n+'면',key:String(n),el:f,room:f.clientHeight,cover:n===1}}).sort((a,b)=>a.key-b.key);
-const use=p=>{const top=p.el.getBoundingClientRect().top;return p.cover?(p.el.firstElementChild||p.el).scrollHeight:Math.max(0,...[...p.el.children].filter(c=>!c.classList.contains('fno')).map(c=>c.getBoundingClientRect().bottom+(parseFloat(getComputedStyle(c).marginBottom)||0)-top))};
+else parts=[...document.querySelectorAll('.face')].map(f=>{const n=+(f.dataset.face||(f.querySelector('.fno')||{}).textContent||1);return{name:n+'면',key:String(n),el:f,room:f.clientHeight-(parseFloat(getComputedStyle(f).paddingBottom)||0),cover:n===1}}).sort((a,b)=>a.key-b.key);
+const use=p=>{const top=p.el.getBoundingClientRect().top;return p.cover?(p.el.firstElementChild||p.el).scrollHeight:Math.max(0,...[...p.el.children].filter(c=>!/\\b(fno|ffoot|memo)\\b/.test(c.className)).map(c=>c.getBoundingClientRect().bottom+(parseFloat(getComputedStyle(c).marginBottom)||0)-top))};
 const out=parts.map(p=>{const top=p.el.getBoundingClientRect().top;const used=use(p);const over=used>p.room+2;
 const cs=[...p.el.querySelectorAll('section[data-b]')].filter(x=>x.getBoundingClientRect().bottom-top>p.room+2);const cut=cs.map(x=>x.dataset.b),cutName=cs.map(x=>x.dataset.t||(x.querySelector('h3')||{}).textContent||'교회 안내');
 return{name:p.name,key:p.key,pct:p.cover?null:Math.round(used/p.room*100),status:over?'over':!p.cover&&used>p.room*.9?'near':'ok',lines:over?Math.max(1,Math.ceil((used-p.room)/lh)):0,cut,cutName}});
@@ -213,6 +217,16 @@ export const PRINT_ROOM_MM = 194 - PAD * 2 - 2;
 // 주보 편집 창의 미리보기에서만 쓰는 편집 도구 (인쇄·파일·확정본에는 넣지 않음)
 // - 칸을 끌어 다른 단(2단) · 다른 면(4면)이나 다른 칸 앞으로 옮기면 'bulletin-move' { id, place, before }
 // - 칸을 누르면(끌지 않고) 'bulletin-pick' { id, rect } → 편집 창이 그 자리에 글 고치기 칸을 띄운다
+// 소책자 모양의 접는 4면: 2·3·4면의 남는 자리를 받아 적는 메모 줄로 채운다 (분량 재기가 끝난 뒤, 넘친 면은 그대로).
+// 뜯어서 내는 카드가 있는 면은 카드 위에 넣어 카드가 면 아래에 남게 한다
+function memoScript() {
+  return `<script>addEventListener('load',()=>{const L=document.createElement('div');L.style.height='7mm';document.body.appendChild(L);const step=L.getBoundingClientRect().height;L.remove();
+document.querySelectorAll('.face.bk').forEach(f=>{if(f.dataset.face==='1')return;const top=f.getBoundingClientRect().top;const room=f.clientHeight-(parseFloat(getComputedStyle(f).paddingBottom)||0);
+const used=Math.max(0,...[...f.children].filter(c=>!/\\b(ffoot|fno)\\b/.test(c.className)).map(c=>c.getBoundingClientRect().bottom+(parseFloat(getComputedStyle(c).marginBottom)||0)-top));
+const n=Math.floor((room-used-26)/step);if(n<2)return;const m=document.createElement('div');m.className='memo';m.innerHTML='<p>메모</p>'+'<i></i>'.repeat(Math.min(n,30));
+const card=f.querySelector('section[data-b="card"]');f.insertBefore(m,card||f.querySelector('.ffoot'));});});</script>`;
+}
+
 export function editScript(kind) {
   return `<style>body.bul-editing section[data-b]{cursor:grab;outline:1px dashed transparent;outline-offset:2px;border-radius:4px}body.bul-editing section[data-b]:hover{outline-color:#2f6fd6;background:#2f6fd60d}
 section.bul-dragging{opacity:.35}.bul-drop{height:0;border-top:3px solid #2f6fd6;margin:-2px 0 2px;pointer-events:none}.bul-ghost{position:fixed;z-index:9;pointer-events:none;padding:4px 10px;border-radius:6px;background:#2f6fd6;color:#fff;font:600 13px sans-serif;box-shadow:0 2px 8px #0004}
@@ -269,6 +283,13 @@ export function bulletinHtml(d, format = 'print', { edit = false } = {}) {
     const o = d.over[it.id] || {};
     // 글자 크기: 이번 주 '글자 작게'가 먼저, 아니면 배치에 정한 칸 크기
     const sz = o.size === 's' ? 'sm' : SIZE_CLASS[it.size] || '';
+    if (it.id === 'card') {   // 뜯어서 내는 카드: 종이 주보에만. '이름 | 목장·셀' 처럼 | 로 나눈 줄은 한 줄에 칸 여럿, 나머지는 적는 줄 두 개
+      if (format === 'mobile') return '';
+      const rows = L(s.cardItems || '').map((x) => (x.includes('|')
+        ? `<div class="tf">${x.split('|').map((k) => k.trim()).filter(Boolean).map((k) => `<span><b>${esc(k)}</b><i></i></span>`).join('')}</div>`
+        : `<div class="tl"><b>${esc(x)}</b><i></i><i></i></div>`)).join('');
+      return `<section data-b="card" data-t="뜯어서 내는 카드" class="tear${sz ? ` ${sz}` : ''}"><p class="cutline"><span>✂ 절취선</span></p><h3>${esc(s.cardTitle)}</h3>${rows}</section>`;
+    }
     if (it.id === 'photo') {   // 사진·포스터: 그림 여러 장(2장부터는 두 줄 격자) + 설명 글(있으면)
       const srcs = photoIds(o).map(d.img).filter(Boolean), cap = typeof o.text === 'string' ? o.text.trim() : '';
       if (!srcs.length && !cap) return '';
@@ -304,6 +325,8 @@ header.pc::after,.cover.pc::after{content:'';position:absolute;left:0;top:0;righ
 header.pc>*:not(.cover-bg){position:relative;z-index:1}
 header.pc .church,header.pc .date,header.pc .motto,header.pc .small{color:#fff}
 .cover.pc{position:relative;overflow:hidden;border:none;padding:0;background:#333;color:#fff;text-shadow:0 1px 4px #000a}
+.tear .cutline{position:relative;text-align:center;margin:0 0 6px;font-size:.72em;color:#888}.tear .cutline::before{content:'';position:absolute;left:0;right:0;top:50%;border-top:1.5px dashed #999}.tear .cutline span{position:relative;background:#fff;padding:0 8px}
+.tear .tf{display:flex;gap:10px;margin:4px 0}.tear .tf span{flex:1;display:flex;align-items:flex-end;gap:6px}.tear b{font-size:.82em;white-space:nowrap}.tear i{display:block;flex:1;border-bottom:1px solid #9aa;height:1.6em}.tear .tl{margin:4px 0 6px}.tear .tl i{height:1.55em}
 .cover.pc .cover-in{position:relative;z-index:1;width:100%;padding:12mm 8mm;display:flex;flex-direction:column;align-items:center}
 .cover.pc .church,.cover.pc .date,.cover.pc .verse,.cover.pc .cby,.cover.pc .motto,.cover.pc .ctitle,.cover.pc .cpass{color:#fff}`;
   // 주보 꾸미기(겉모양만): 각 모양의 <style> 맨 끝에 덧붙여 기본 모양을 덮어쓴다
@@ -322,19 +345,36 @@ header.pc .church,header.pc .date,header.pc .motto,header.pc .small{color:#fff}
     // 접는 4면: 1쪽(바깥) = 왼쪽 4면(뒷표지) · 오른쪽 1면(표지) / 2쪽(안쪽) = 왼쪽 2면 · 오른쪽 3면
     const cover = `<div class="cover${bg ? ' pc' : ''}">${bg}${bg ? '<div class="cover-in">' : ''}${logo}<p class="church">${esc(church.name || '')}</p>${s.motto ? `<p class="motto">${esc(s.motto)}</p>` : ''}${s.mottoVerse ? `<p class="verse">${esc(s.mottoVerse)}</p>` : ''}<p class="date">${day(w.date)}<br>${esc(w.name || '주일 예배')}</p>${w.sermonTitle ? `<p class="ctitle">「${esc(w.sermonTitle)}」</p>` : ''}${w.passage ? `<p class="cpass">${esc(w.passage)}</p>` : ''}${church.pastor ? `<p class="cby">담임 ${esc(church.pastor)}</p>` : ''}${bg ? '</div>' : ''}</div>`;
     const face = (n) => blocksWhere((x) => x.face === n);
-    const p4 = `<div class="face"><p class="fno">4</p>${lockNote(true)}${face(4)}</div>`;
-    const p1 = `<div class="face">${cover}</div>`;
-    const p2 = `<div class="face"><p class="fno">2</p>${face(2)}</div>`;
-    const p3 = `<div class="face"><p class="fno">3</p>${face(3)}</div>`;
+    // 소책자 모양(booklet): 큰 제목 표지(마지막 낱말에 색), 면마다 머리줄(교회 이름 · 그 면의 칸 제목)과 꼬리줄(날짜 · 교회 이름 · 쪽 번호), 남는 자리는 메모 줄
+    const booklet = s.foldStyle === 'booklet';
+    const longDate = `${+w.date.slice(0, 4)}년 ${+w.date.slice(5, 7)}월 ${+w.date.slice(8, 10)}일`;
+    const titlesOf = (n) => s.layout.filter((x) => x.face === n && block(x)).map((x) => (x.id === 'card' ? s.cardTitle : TITLE[x.id])).slice(0, 3).map(esc).join(' · ');
+    const accent = (t) => { const m = /^(.*\S)\s+(\S+)$/.exec(t); return m ? `${esc(m[1])} <span class="acc">${esc(m[2])}</span>` : `<span class="acc">${esc(t)}</span>`; };
+    const bookCover = `<div class="cover2"><p class="c2top"><span>${esc(church.name || '')}</span><span>${esc(w.name || '주일 예배')}</span></p>${logo}<p class="c2date">${longDate}</p>${w.sermonTitle ? `<p class="c2title">${accent(w.sermonTitle)}</p>` : ''}<p class="c2meta"><span>${esc(w.passage || '')}</span><span>${church.pastor ? esc(pastorName(church.pastor)) : ''}</span></p>${d.summary.key ? `<blockquote class="c2key">${esc(d.summary.key)}</blockquote>` : ''}${s.motto ? `<p class="c2motto">${esc(s.motto)}${s.mottoVerse ? `<small>${esc(s.mottoVerse)}</small>` : ''}</p>` : ''}${s.worshipTimes ? `<p class="c2foot">${s.worshipTimes.split('\n').map((x) => x.trim()).filter(Boolean).map(esc).join(' · ')}</p>` : ''}</div>`;
+    const bk = (n, inner) => (booklet
+      ? `<div class="face bk" data-face="${n}"><p class="fhead"><span>${esc(church.name || '')}</span><span>${titlesOf(n)}</span></p>${inner}<p class="ffoot"><span>${longDate} · ${esc(church.name || '')}</span><b class="fno">${n}</b></p></div>`
+      : `<div class="face" data-face="${n}"><p class="fno">${n}</p>${inner}</div>`);
+    const p4 = bk(4, `${lockNote(true)}${face(4)}`);
+    const p1 = `<div class="face${booklet ? ' bk' : ''}" data-face="1">${booklet && !bg ? bookCover : cover}</div>`;
+    const p2 = bk(2, face(2));
+    const p3 = bk(3, face(3));
     return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(title)} (접는 4면)</title><style>${css}
 ${sheetCss}.face{position:relative;overflow:hidden;height:100%}.fno{position:absolute;right:0;bottom:0;margin:0;color:#aaa;font-size:.8em}
 .cover{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;border:2px solid var(--a);border-radius:6mm;padding:12mm 8mm}
 .cover .logo{max-height:38mm;max-width:70mm;margin-bottom:6mm}.cover .church{font-size:2.1rem}.cover .motto{font-size:1.2rem;margin-top:6mm}.cover .verse{color:var(--muted)}.cover .date{margin-top:10mm;font-size:1.05rem;color:var(--ink)}.cover .ctitle{margin-top:8mm;font-size:1.25rem;font-weight:800}.cover .cpass{margin:2px 0;font-weight:700}.cover .cby{margin-top:8mm;color:var(--muted)}
-.how{max-width:281mm;margin:12px auto 0;padding:8px 12px;background:#fff8e1;border:1px solid #e8d48a;border-radius:8px;font-size:13px}${theme}</style></head>
+.how{max-width:281mm;margin:12px auto 0;padding:8px 12px;background:#fff8e1;border:1px solid #e8d48a;border-radius:8px;font-size:13px}
+.face.bk{padding-bottom:7mm}.face.bk .fno{position:static;color:var(--ink);font-weight:700}.fhead{display:flex;justify-content:space-between;gap:8px;margin:0 0 8px;padding-bottom:4px;border-bottom:1px solid #d6d6d6;font-size:.78em;color:var(--muted)}.fhead span:first-child{font-weight:700;color:var(--ink)}
+.ffoot{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;margin:0;padding-top:3px;border-top:1px solid #d6d6d6;font-size:.72em;color:var(--muted)}
+.memo{margin-top:6px}.memo p{margin:0 0 2px;font-size:.8em;font-weight:700;color:var(--a)}.memo i{display:block;height:7mm;border-bottom:1px solid #c9d3dc}
+.cover2{height:100%;display:flex;flex-direction:column;padding:2mm 1mm 0}.c2top{display:flex;justify-content:space-between;margin:0 0 10mm;font-size:.8em;color:var(--muted)}.c2top span:first-child{font-weight:800;color:var(--ink)}.cover2 .logo{margin:0 0 4mm;max-height:18mm}
+.c2date{margin:0;color:var(--a);font-size:1.15rem;font-weight:700}.c2title{margin:2mm 0 4mm;font-size:2.15rem;line-height:1.25;font-weight:900;letter-spacing:-.02em;word-break:keep-all}.c2title .acc{color:var(--a)}
+.c2meta{display:flex;justify-content:space-between;margin:0;padding-bottom:3mm;border-bottom:2px solid var(--ink);font-weight:700}.c2meta span:last-child{font-weight:400;color:var(--muted)}
+.c2key{margin:8mm 0 0;padding:4mm 5mm;border-left:4px solid var(--a);background:color-mix(in srgb,var(--a) 8%,#fff);border-radius:0 4px 4px 0;font-size:1.05rem;line-height:1.6}.c2motto{margin:8mm 0 0;font-weight:700}.c2motto small{display:block;font-weight:400;color:var(--muted)}
+.c2foot{margin:auto 0 0;padding-top:3px;border-top:1px solid #d6d6d6;font-size:.75em;color:var(--muted)}${theme}</style></head>
 <body><div class="tools"><button onclick="print()">인쇄</button></div>
 <p class="how">📄 <b>접는 4면 주보</b> — 인쇄 창에서 <b>양면 인쇄</b>를 켜고 <b>짧은 쪽으로 넘기기</b>(Flip on short edge)를 고르세요. A4 한 장 앞뒤로 인쇄한 뒤 가운데를 반으로 접으면 1면(표지) → 2·3면(안쪽) → 4면(뒷면) 순서가 됩니다. 양면 인쇄가 안 되는 프린터는 1쪽을 인쇄한 뒤 종이를 뒤집어 다시 넣고 2쪽을 인쇄하세요.</p>
 <div class="sheet outside"><div>${p4}</div><div>${p1}</div></div><div class="sheet inside"><div>${p2}</div><div>${p3}</div></div>
-${fitScript('fold4', s.autoFill)}${edit ? editScript('fold4') : ''}</body></html>`;
+${fitScript('fold4', s.autoFill && !booklet)}${booklet ? memoScript() : ''}${edit ? editScript('fold4') : ''}</body></html>`;
   }
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}
 @page{size:A4 landscape;margin:8mm}.sheet{width:281mm;min-height:194mm;margin:12px auto;background:#fff;display:grid;grid-template-columns:1fr 1fr;gap:${GAP}mm;padding:${PAD}mm;box-shadow:0 1px 6px #0002;font-size:${FONT}px;line-height:1.45}.sheet section{margin-bottom:8px}.sheet .order li{padding:0}.sheet header{margin-bottom:6px;padding-bottom:4px}.sheet .church{font-size:1.5rem}.sheet h3{font-size:1.06rem}.sheet .logo{max-height:16mm;max-width:45mm}.sheet section.photo img{max-height:48mm}.sheet section.photo.sm img{max-height:32mm}.sheet>div{line-height:var(--lh,1.45)}.sheet>div section{margin-bottom:var(--gap,8px)}

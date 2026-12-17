@@ -9,7 +9,7 @@ import BulletinEditor from './BulletinEditor';
 import BulletinStyle from './BulletinStyle';
 import { shrinkImage } from '../lib/image';
 
-interface BulletinSettings { logo?: string; coverPhoto?: string; coverBanner?: boolean; autoFill?: boolean; paper?: boolean; mobileLook?: 'info' | 'plain'; address: string; phone: string; worshipTimes: string; account: string; motto: string; mottoVerse: string; showOrder: boolean; showSummary: boolean; showServe: boolean; showEvents: boolean; showBirthdays: boolean }
+interface BulletinSettings { logo?: string; coverPhoto?: string; coverBanner?: boolean; autoFill?: boolean; paper?: boolean; mobileLook?: 'info' | 'plain'; foldStyle?: 'basic' | 'booklet'; cardTitle?: string; cardItems?: string; showCard?: boolean; address: string; phone: string; worshipTimes: string; account: string; motto: string; mottoVerse: string; showOrder: boolean; showSummary: boolean; showServe: boolean; showEvents: boolean; showBirthdays: boolean }
 
 export default function BulletinCard({ week }: { week: Week }) {
   const { base } = useApp();
@@ -106,7 +106,16 @@ function SettingsDialog({ s, onClose, onSaved }: { s: BulletinSettings; onClose:
           <label className="check"><input type="checkbox" checked={f.showServe} onChange={c('showServe')} />섬기는 분들 (이번 주·다음 주 봉사)</label>
           <label className="check"><input type="checkbox" checked={f.showEvents} onChange={c('showEvents')} />다음 주 일정</label>
           <label className="check"><input type="checkbox" checked={f.showBirthdays} onChange={c('showBirthdays')} />이번 주 생일 <span className="muted small">(성도 이름과 날짜가 인쇄물에 나갑니다)</span></label>
+          {f.paper && <label className="check"><input type="checkbox" checked={f.showCard === true} onChange={(e) => setF({ ...f, showCard: e.target.checked })} />뜯어서 내는 카드 <span className="muted small">(종이 주보에만. 절취선 아래에 이름·은혜·기도 제목을 적어 냅니다)</span></label>}
         </fieldset>
+        {f.paper && <fieldset>
+          <legend>접는 4면 주보</legend>
+          <label>모양 <select aria-label="접는 4면 모양" value={f.foldStyle === 'booklet' ? 'booklet' : 'basic'} onChange={(e) => setF({ ...f, foldStyle: e.target.value as 'basic' | 'booklet' })}><option value="basic">기본 (테두리 표지)</option><option value="booklet">소책자 (큰 제목 표지·머리줄·남는 자리 메모 줄)</option></select></label>
+          {f.showCard && <div className="form-grid">
+            <label>카드 제목<input aria-label="카드 제목" value={f.cardTitle ?? ''} onChange={(e) => setF({ ...f, cardTitle: e.target.value })} placeholder="마음으로 드리는 고백" /></label>
+            <label className="span2">카드에 적을 것 <span className="muted small">(한 줄에 하나, 최대 6줄. '이름 | 목장·셀'처럼 | 로 나누면 한 줄에 여러 칸)</span><textarea aria-label="카드에 적을 것" rows={3} value={f.cardItems ?? ''} onChange={(e) => setF({ ...f, cardItems: e.target.value })} /></label>
+          </div>}
+        </fieldset>}
         <label className="check"><input type="checkbox" checked={f.autoFill !== false} onChange={(e) => setF({ ...f, autoFill: e.target.checked })} />빈 자리를 줄간격으로 자동 채우기 <span className="muted small">(내용이 적은 단·면은 줄과 칸 사이를 넓혀 종이 아래까지 고르게 채웁니다. 줄간격은 최대 1.9배)</span></label>
         {err && <p className="alert err">{err}</p>}
         <div className="row end"><button onClick={g.close}>닫기</button><button className="primary" onClick={save}>저장</button></div>
