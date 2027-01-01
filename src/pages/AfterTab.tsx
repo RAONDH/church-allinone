@@ -98,7 +98,7 @@ export default function AfterTab({ week, onGoInfo }: { week: Week; onGoInfo: () 
         </div>
         {!sample && !st.ai.provider && (
           <div className="alert warn">
-            연결된 AI가 없습니다. 터미널(윈도우는 PowerShell)에서 <code>claude</code>(Claude 구독) 또는 <code>codex login</code>(ChatGPT 구독)으로 로그인하거나, <a href="/settings#ai-connect">설정 &gt; AI 연결</a>에서 제미나이 API 키를 넣은 뒤
+            연결된 AI가 없습니다. <a href="/settings#ai-connect">설정 &gt; AI 연결</a>에서 Claude·ChatGPT 구독을 <b>연결하기</b> 하거나 제미나이 API 키를 넣은 뒤
             <button className="link" onClick={() => load(true)}>다시 확인</button>을 눌러 주세요.
           </div>
         )}

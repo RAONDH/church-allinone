@@ -163,7 +163,7 @@ export default function Guide() {
           <tbody>
             <tr><th>장부</th><td><b>수입·지출 입력</b>을 눌러 날짜·재정·항목·이름·금액을 넣습니다. 금액 칸에서 <b>Enter</b>를 누르면 같은 날짜·항목으로 새 줄이 생겨 주일 헌금을 이름만 바꿔 빠르게 넣을 수 있습니다. 금액은 <code>3만5천</code>·<code>3.5만</code>처럼 넣어도 됩니다. 금액을 읽지 못한 줄은 빨갛게 표시되고 장부에 넣지 않은 채 남겨 두니, 고친 뒤 다시 넣으세요. 적던 줄은 입력 창을 닫거나 다른 탭에 다녀와도 남아 있습니다. 위쪽 <b>이달 수입</b>에는 이월금을 넣지 않고(보고서와 같은 기준) 따로 보여 줍니다. 새해 <b>이월금</b>을 적으면 그날부터 잔액을 새로 셉니다(지난해 기록이 이월금과 겹쳐 두 번 더해지지 않음). 예산은 수입·지출과 재정마다 따로 정합니다(이름이 같은 항목도 섞이지 않음). 적은 기록을 누르면 고치거나 지울 수 있습니다.</td></tr>
             <tr><th>보고서·예산</th><td>한 해의 항목별 예산·결산·비율, 재정별 잔액, 월별 수입·지출. <b>예산 넣기·고치기</b>로 예산을 적고, <b>인쇄</b>로 제직회·공동의회 자료를 뽑습니다.</td></tr>
-            <tr><th>기부금 영수증</th><td>헌금자별 한 해 합계와 월별 내역으로 영수증을 만들어 한 명씩 또는 <b>모두 발급·인쇄</b>합니다. 발급하면 <b>발급 대장</b>에 적혀 번호가 정해지고, 나중에 헌금자가 늘어도 그 번호는 바뀌지 않습니다(다시 발급하면 같은 번호, 취소한 번호는 다시 쓰지 않음). 발급 뒤 금액이 바뀌면 알려 줍니다. 영수증에는 <b>항목·가져오기</b> 탭에서 체크한 수입 항목만 들어갑니다(처음에는 ‘…헌금’·십일조만, 차입금·이자·기타수입·이월금은 뺌). 명부에 같은 이름이 두 분 이상이면 수입을 넣을 때 어느 분인지 고르고, 고르지 않은 기록은 ‘확인 필요’로 따로 둡니다. 성도 명부에 적은 <b>주소</b>가 영수증에 함께 들어갑니다(장부의 헌금자 이름이 명부의 한 분과 같으면 저절로). 주민등록번호는 저장하지 않으니 인쇄한 뒤 직접 적어 주세요. 이월금·무명 헌금은 빠집니다.</td></tr>
+            <tr><th>기부금 영수증</th><td>연말정산에 맞춰 <b>1월에는 작년</b>이 먼저 보이고, 다른 달에는 올해가 보입니다(위의 <b>연도</b>에서 바꿉니다). 헌금자별 한 해 합계와 월별 내역으로 영수증을 만들어 한 명씩 또는 <b>모두 발급·인쇄</b>합니다. 발급하면 <b>발급 대장</b>에 적혀 번호가 정해지고, 나중에 헌금자가 늘어도 그 번호는 바뀌지 않습니다(다시 발급하면 같은 번호, 취소한 번호는 다시 쓰지 않음). 발급 뒤 금액이 바뀌면 알려 줍니다. 영수증에는 <b>항목·가져오기</b> 탭에서 체크한 수입 항목만 들어갑니다(처음에는 ‘…헌금’·십일조만, 차입금·이자·기타수입·이월금은 뺌). 명부에 같은 이름이 두 분 이상이면 수입을 넣을 때 어느 분인지 고르고, 고르지 않은 기록은 ‘확인 필요’로 따로 둡니다. 성도 명부에 적은 <b>주소</b>가 영수증에 함께 들어갑니다(장부의 헌금자 이름이 명부의 한 분과 같으면 저절로). 주민등록번호는 저장하지 않으니 인쇄한 뒤 직접 적어 주세요. 이월금·무명 헌금은 빠집니다.</td></tr>
             <tr><th>항목</th><td><b>항목·가져오기</b> 탭에서 교회가 쓰는 이름대로 항목을 더하고, 이름을 바꾸고, 순서를 바꾸고, 뺄 수 있습니다. 이름을 바꾸면 이미 적은 기록과 예산도 함께 바뀌고, 항목을 빼도 적은 기록은 남습니다. 입력하다가 항목 칸의 <b>+ 새 항목 만들기</b>로 바로 더할 수도 있습니다.</td></tr>
             <tr><th>기존 회계장부</th><td>쓰시던 회계장부 프로그램의 <b>설정 → 백업 파일 내보내기</b>로 받은 JSON 파일을 <b>항목·가져오기</b> 탭에서 고르면 기록과 예산을 복사해 옵니다. 같은 파일을 다시 가져와도 겹치지 않습니다. 회계장부 프로그램은 그대로 남습니다.</td></tr>
           </tbody>
@@ -205,11 +205,62 @@ export default function Guide() {
         <h2>9. AI 구독 연결</h2>
         <p>찬양 추천·설교 후 자료·회의록 정리는 AI를 씁니다. <b>이미 쓰는 구독</b>(추가 요금 없음) 또는 <b>제미나이 API 키</b>(무료 사용량 안에서 무료)로 됩니다.</p>
         <ul>
-          <li><b>Claude 구독</b>: 이 컴퓨터에 Claude Code를 설치하고 터미널에서 <code>claude</code>를 실행해 로그인.</li>
-          <li><b>ChatGPT 구독</b>: Codex를 설치하고 터미널에서 <code>codex login</code>으로 로그인.</li>
+          <li><b>Claude 구독</b>: <b>설정 &gt; AI 연결</b>에서 <b>Claude 설치하고 연결하기</b>(이미 설치되어 있으면 <b>Claude 연결하기</b>)를 누릅니다.</li>
+          <li><b>ChatGPT 구독</b>: Codex를 설치한 뒤(<a href="https://developers.openai.com/codex/cli" target="_blank" rel="noopener">Codex 설치 안내</a>) <b>설정 &gt; AI 연결</b>에서 <b>ChatGPT 연결하기</b>를 누릅니다.</li>
           <li><b>제미나이 API 키</b>: <b>설정 &gt; AI 연결</b>에 키를 붙여 넣기. 키는 <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>에서 무료로 받습니다. PraiseFlow와 같은 키를 함께 써서, 한 번 넣으면 찬양 추천·설교 후 자료·회의록 정리 모두 됩니다. 무료 사용량으로 보낸 글은 구글이 서비스 개선에 쓸 수 있습니다. (구글 계정 로그인으로 쓰던 Gemini CLI는 구글이 개인 지원을 끊어 쓰지 않습니다)</li>
         </ul>
         <p>찬양 추천에 쓸 방식은 PraiseFlow 오른쪽 위 <b>⚙ AI 연결</b>에서 고릅니다. 설교 후 자료는 거기서 고른 방식을 먼저 쓰고, 여러 개가 연결되어 있으면 탭에서 고를 수 있습니다.</p>
+
+        <h3>Claude 연결하기 (처음 한 번)</h3>
+        <ol>
+          <li><Link to="/settings#ai-connect">설정 &gt; AI 연결</Link>에서 <b>Claude 설치하고 연결하기</b>를 누릅니다. 설치는 몇 분 걸릴 수 있습니다.</li>
+          <li>인터넷 창이 열리면 <b>Claude 구독 계정</b>으로 로그인하고 허용(Authorize)을 누릅니다. 비밀번호는 올인원이 받지 않습니다.</li>
+          <li>인터넷 창에 코드가 나오면 복사해 올인원의 <b>로그인 코드</b> 칸에 붙여 넣고 <b>코드 넣기</b>를 누릅니다.</li>
+          <li><b>Claude 구독</b>에 <b>연결됨</b>이 나오면 끝입니다.</li>
+        </ol>
+
+        <h3>단추로 안 될 때: 직접 연결하기</h3>
+        <p>준비할 것: <b>Claude 유료 구독</b>(Pro 이상)과 인터넷. 무료 계정으로는 연결되지 않습니다. 올인원을 쓰는 <b>바로 그 컴퓨터</b>에서 합니다.</p>
+
+        <p><b>① 검은 창(명령을 적는 창) 열기</b></p>
+        <ul>
+          <li><b>맥</b>: <b>⌘ + 스페이스</b>를 누르고 '터미널'이라고 적은 뒤 Enter.</li>
+          <li><b>윈도우</b>: 시작 단추를 누르고 'PowerShell'이라고 적은 뒤 <b>Windows PowerShell</b>을 엽니다.</li>
+        </ul>
+
+        <p><b>② Claude Code 설치</b> — 내 컴퓨터에 맞는 줄 하나를 복사해 붙여 넣고 Enter를 누릅니다.</p>
+        <p className="muted small">맥 (터미널에서 붙여 넣기: ⌘ + V)</p>
+        <div className="cmd"><code>curl -fsSL https://claude.ai/install.sh | bash</code></div>
+        <p className="muted small">윈도우 PowerShell (붙여 넣기: 마우스 오른쪽 단추)</p>
+        <div className="cmd"><code>irm https://claude.ai/install.ps1 | iex</code></div>
+        <p>설치하는 동안 한참 아무 글도 나오지 않을 수 있습니다. 끝났다는 글이 나오면 <b>창을 닫고 새로 엽니다.</b></p>
+
+        <p><b>③ 로그인</b></p>
+        <ol>
+          <li>새 창에 <code>claude</code> 라고 적고 Enter를 누릅니다.</li>
+          <li>처음에는 화면 색 같은 것을 묻습니다. 그대로 Enter를 누릅니다.</li>
+          <li>로그인 방법을 물으면 <b>구독 계정(Claude account with subscription)</b>을 고릅니다. API 사용료 방식(Anthropic Console)을 고르면 올인원에서 '연결 안 됨'으로 나옵니다.</li>
+          <li>인터넷 창이 열리면 Claude 구독 계정으로 로그인하고 허용(Authorize)을 누릅니다.</li>
+          <li>검은 창에 로그인되었다는 글이 나오면 <code>/exit</code> 를 적고 Enter를 누른 뒤 창을 닫습니다.</li>
+        </ol>
+
+        <p><b>④ 올인원에서 확인</b> — <Link to="/settings#ai-connect">설정 &gt; AI 연결</Link>에서 <b>다시 확인</b>을 누릅니다. <b>Claude 구독</b>에 <b>연결됨</b>이 나오면 끝입니다.</p>
+
+        <h3>잘 안 될 때</h3>
+        <dl>
+          <dt>claude 를 적었더니 "command not found" 또는 "인식되지 않습니다"가 나와요.</dt>
+          <dd>먼저 창을 모두 닫고 새로 열어 다시 적어 봅니다. 그래도 같으면 아래를 붙여 넣고 Enter를 누른 뒤, 창을 닫고 새로 엽니다.
+            <p className="muted small">맥</p>
+            <div className="cmd"><code>{'echo \'export PATH="$HOME/.local/bin:$PATH"\' >> ~/.zshrc'}</code></div>
+            <p className="muted small">윈도우 PowerShell</p>
+            <div className="cmd"><code style={{ whiteSpace: 'pre-wrap' }}>{'[Environment]::SetEnvironmentVariable(\'PATH\', [Environment]::GetEnvironmentVariable(\'PATH\', \'User\') + ";$env:USERPROFILE\\.local\\bin", \'User\')'}</code></div>
+          </dd>
+          <dt>윈도우에서 "'irm'은(는) 내부 또는 외부 명령이 아닙니다"가 나와요.</dt>
+          <dd>PowerShell이 아니라 '명령 프롬프트' 창입니다. PowerShell을 열어 다시 붙여 넣으세요.</dd>
+          <dt>로그인했는데 "연결 안 됨"이에요.</dt>
+          <dd>검은 창에서 <code>claude</code> 를 열고 <code>/login</code> 을 적은 뒤 <b>구독 계정</b>으로 다시 로그인하고, 올인원에서 <b>다시 확인</b>을 누릅니다.</dd>
+        </dl>
+        <p className="muted small">설치 화면과 묻는 순서는 Claude Code가 바뀌면 조금 다를 수 있습니다. 최신 방법은 <a href="https://code.claude.com/docs/en/setup" target="_blank" rel="noopener">Claude Code 공식 설치 안내</a>에서 볼 수 있습니다.</p>
       </div>
 
       <div className="card" id="apps">

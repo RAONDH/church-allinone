@@ -11,6 +11,7 @@ import { parseShareLink, fetchSetlist, applySetlist } from './musicsheet.mjs';
 import { httpWc, memoryWc, findLinks, applyWeek, copyService, summarize, snapshot, fingerprint, diffSnapshots } from './wc.mjs';
 import { sampleWcSeed, sampleHubSeed, samplePeopleSeed, sampleFinanceSeed, sampleAdminSeed, sampleServeSeed } from './sample.mjs';
 import { aiStatus, generate, LABELS, PROVIDERS, setGeminiKey } from './ai.mjs';
+import { connectCancel, connectCode, connectStart, connectView } from './aiConnect.mjs';
 import { KINDS, MIN_NOTES, buildPrompt, extractResult, sampleResult } from './after.mjs';
 import { peopleApi } from './people.mjs';
 import { financeApi } from './finance.mjs';
@@ -267,6 +268,16 @@ async function api(req, res, url) {
     if (spaces.real.store.broken) throw new HttpError(409, '자료 파일을 먼저 복구한 뒤에 AI 키를 바꿀 수 있습니다.');
     await wrapB(() => lock.guardAny(spaces.real.store.db, req, 'AI 키를 바꾸려면'));
     const b = await body(req); await wrapB(() => setGeminiKey(b.key)); return send(res, 200, await aiStatus(true));
+  }
+  // ── 구독 연결 단추: Claude Code 설치(없을 때) → 구독 로그인 ──
+  if (p === '/api/ai/connect' && req.method === 'GET') return send(res, 200, connectView());
+  if ((p === '/api/ai/connect' && (req.method === 'POST' || req.method === 'DELETE')) || (p === '/api/ai/connect/code' && req.method === 'POST')) {
+    // 키 바꾸기와 같은 조건: 잠금 중이거나 자료가 깨졌으면 다른 사람 계정으로 연결하지 못하게
+    if (spaces.real.store.broken) throw new HttpError(409, '자료 파일을 먼저 복구한 뒤에 AI를 연결할 수 있습니다.');
+    await wrapB(() => lock.guardAny(spaces.real.store.db, req, 'AI를 연결하려면'));
+    if (req.method === 'DELETE') return send(res, 200, connectCancel());
+    const b = await body(req);
+    return send(res, 200, await wrapB(() => (p.endsWith('/code') ? connectCode(b.code) : connectStart(b.provider))));
   }
   // ── 백업 (실제 교회 자료만) ──
   if (p === '/api/backup' && req.method === 'GET') return send(res, 200, backups.view());

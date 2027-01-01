@@ -28,6 +28,8 @@ const q = (a) => (a === '' || /[\s"&|<>^()%!]/.test(a) ? `"${String(a).replace(/
 
 export function spawnCli(cmd, args, opts) {
   const env = { ...process.env, ...(opts.env || {}), PATH: CLI_PATH };
+  // 점검용: 가짜 claude·codex 를 두는 폴더. CLI_PATH 는 ~/.local/bin 이 앞이라 PATH 만으로는 진짜 프로그램이 실행된다
+  if (process.env.ALLINONE_CLI_DIR && (cmd === 'claude' || cmd === 'codex')) cmd = path.join(process.env.ALLINONE_CLI_DIR, cmd);
   if (!WIN) return spawn(cmd, args, { ...opts, env });
   const file = findWin(cmd);
   if (!file) { const e = new Error(`${cmd} not found`); e.code = 'ENOENT'; throw e; }

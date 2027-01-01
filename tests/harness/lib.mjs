@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import net from 'node:net';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const HUB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -55,6 +55,31 @@ export async function fakeServer(routes) {
   return { port, base: `http://127.0.0.1:${port}`, close: () => new Promise((r) => srv.close(r)) };
 }
 export const json = (obj) => (req, res) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(typeof obj === 'function' ? obj() : obj)); };
+
+/** 가짜 claude·codex 와 가짜 Claude Code 설치 파일. login 은 코드 'good-code' 를 받으면 성공, codex login 은 끝나지 않는다(취소 시험) */
+export function fakeCli() {
+  const dir = tmpDir('cli'), js = path.join(dir, 'fake.cjs'), setup = path.join(dir, 'install.cjs');
+  fs.writeFileSync(js, `const fs = require('fs'), path = require('path');
+const [name, ...a] = process.argv.slice(2), mark = path.join(__dirname, name + '.in'), cmd = a.join(' ');
+if (cmd === 'auth status') console.log(JSON.stringify({ loggedIn: fs.existsSync(mark), authMethod: 'claude.ai' }));
+else if (cmd === 'login status') console.log(fs.existsSync(mark) ? 'Logged in using ChatGPT' : 'Not logged in');
+else if (cmd === 'auth login --claudeai') {
+  console.log('If the browser did not open, visit: https://claude.ai/oauth/authorize?test=1');
+  process.stdin.once('data', (d) => { if (String(d).trim() === 'good-code') { fs.writeFileSync(mark, ''); process.exit(0); } console.error('Invalid code'); process.exit(1); });
+} else if (cmd === 'login') { console.log('visit https://evil.example.com/x then https://auth.openai.com/oauth/authorize?test=1 '); setInterval(() => {}, 1000); }
+`);
+  const add = `const fs = require('fs'), path = require('path');
+const dir = ${JSON.stringify(dir)}, node = process.execPath, js = path.join(dir, 'fake.cjs');
+const add = (name) => process.platform === 'win32'
+  ? fs.writeFileSync(path.join(dir, name + '.cmd'), '@"' + node + '" "' + js + '" ' + name + ' %*\\r\\n')
+  : fs.writeFileSync(path.join(dir, name), '#!/bin/sh\\nexec "' + node + '" "' + js + '" ' + name + ' "$@"\\n', { mode: 0o755 });
+`;
+  fs.writeFileSync(setup, `${add}add('claude');\n`);
+  const codex = path.join(dir, 'add-codex.cjs');
+  fs.writeFileSync(codex, `${add}add('codex');\n`);
+  execFileSync(process.execPath, [codex]);
+  return { dir, env: { ALLINONE_SUB_AI_OFF: '', ALLINONE_CLI_DIR: dir, ALLINONE_CLAUDE_INSTALLER: setup }, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
 
 /** 시험용 라온 교회 올인원 서버: 임시 자료 폴더, 다른 포트, 바깥 연결은 모두 가짜·닫힌 포트로 */
 /** prepare(dataDir): 서버를 켜기 전에 자료 폴더를 꾸민다 (깨진 자료 파일·옛 백업 등) */

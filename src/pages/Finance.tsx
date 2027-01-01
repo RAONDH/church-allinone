@@ -33,11 +33,14 @@ export default function Finance() {
   const nav = useNavigate();
   const { data, members, err, load, peopleLocked } = useFinance();
   const t = TABS.some(([k]) => k === tab) ? tab : 'ledger';
-  const [year, setYear] = useState(String(new Date().getFullYear()));
+  // 기부금 영수증은 연말정산 때(1월) 작년 것을 뽑는다 → 1월에는 영수증 화면만 작년을 먼저. 직접 고른 연도가 있으면 그대로
+  const [picked, setYear] = useState('');
+  const now = new Date();
+  const year = picked || String(now.getFullYear() - (t === 'receipts' && now.getMonth() === 0 ? 1 : 0));
   const years = useMemo(() => {
-    const ys = new Set([String(new Date().getFullYear()), ...(data?.tx || []).map((x) => x.date.slice(0, 4))]);
+    const ys = new Set([String(new Date().getFullYear()), year, ...(data?.tx || []).map((x) => x.date.slice(0, 4))]);
     return [...ys].sort().reverse();
-  }, [data]);
+  }, [data, year]);
   return (
     <section>
       <div className="home-head">

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import puppeteer from 'puppeteer-core';
 import { PRINT_ROOM_MM, PAD, GAP, FONT } from '../../server/bulletin.mjs';
-import { startHub, runChecks, eq, ok, has, expectStatus, fakeServer, fakeMusicSheet, json, tmpDir, sleep, HUB } from './lib.mjs';
+import { startHub, fakeCli, runChecks, eq, ok, has, expectStatus, fakeServer, fakeMusicSheet, json, tmpDir, sleep, HUB } from './lib.mjs';
 
 export function findChrome() {
   const c = [process.env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium',
@@ -260,6 +260,58 @@ export async function runUi() {
           eq(errs, [], '화면 오류');
         } finally { await p2.close(); await h2.stop(); }
       }],
+      ['사용설명서: AI 구독 연결에 Claude Code 설치(맥·윈도우)·구독 계정 로그인·다시 확인까지 단계별 안내가 보인다', async () => {
+        await go('/guide?ws=sample');
+        await page.waitForSelector('#ai');
+        const ai = await page.evaluate(() => document.querySelector('#ai').innerText);
+        for (const w of ['Claude 설치하고 연결하기', '단추로 안 될 때', 'curl -fsSL https://claude.ai/install.sh | bash', 'irm https://claude.ai/install.ps1 | iex', 'Claude account with subscription', '다시 확인', '$env:USERPROFILE\\.local\\bin']) has(ai, w, '사용설명서 Claude 연결');
+        noErrors('사용설명서 Claude 연결');
+      }],
+      ['설정 AI 연결: [Claude 설치하고 연결하기]를 누르면 설치 → 로그인 주소·코드 칸 → 연결됨이 나오고, 예제 화면에는 연결 단추가 없다', async () => {
+        const cli = fakeCli();
+        const h2 = await startHub({ name: 'ui-connect', env: cli.env });
+        const p2 = await browser.newPage();
+        const errs = [];
+        p2.on('pageerror', (e) => errs.push(String(e.message)));
+        p2.on('dialog', (d) => d.accept());
+        const wait = (text) => p2.waitForFunction((t) => document.querySelector('#ai-connect')?.innerText.includes(t), { timeout: 15000 }, text).catch(() => { throw new Error(`AI 연결 칸에 "${text}" 이(가) 나오지 않았습니다`); });
+        const press = (text) => p2.evaluate((t) => [...document.querySelectorAll('#ai-connect button')].find((b) => b.innerText.includes(t))?.click(), text);
+        try {
+          await p2.goto(`${h2.base}/settings?ws=sample`, { waitUntil: 'networkidle0' });
+          await wait('연결 안 됨');
+          eq(await p2.evaluate(() => [...document.querySelectorAll('#ai-connect button')].filter((b) => b.innerText.includes('연결하기')).length), 0, '예제 화면의 연결 단추 수');
+          await h2.put('/api/ws/real/church', { name: '연결시험교회' });
+          await p2.goto(`${h2.base}/settings?ws=real`, { waitUntil: 'networkidle0' });
+          await wait('Claude 설치하고 연결하기');
+          await press('Claude 설치하고 연결하기');
+          await wait('로그인 화면 열기');
+          await p2.type('#ai-connect input[aria-label="로그인 코드"]', 'good-code');
+          await press('코드 넣기');
+          await wait('Claude 구독이 연결되었습니다');
+          await wait('지금 쓰는 AI: Claude 구독');
+          eq(errs, [], '화면 오류');
+        } finally { await p2.close(); await h2.stop(); cli.cleanup(); }
+      }],
+      ['재정 영수증 연도: 1월에는 작년을 먼저 보여 주고, 다른 달에는 올해, 직접 고른 연도는 그대로 둔다 (보고서는 1월에도 올해)', async () => {
+        for (const [today, receipts] of [['2027-01-15', '2026'], ['2027-03-15', '2027']]) {
+          const p2 = await browser.newPage();
+          const errs = [];
+          p2.on('pageerror', (e) => errs.push(String(e.message)));
+          await p2.evaluateOnNewDocument((d) => { const R = Date, t = new R(`${d}T12:00:00`).getTime(); window.Date = class extends R { constructor(...a) { if (a.length) super(...a); else super(t); } static now() { return t; } }; }, today);
+          const year = () => p2.evaluate(() => [...document.querySelectorAll('label.inline')].find((l) => l.innerText.includes('연도'))?.querySelector('select')?.value);
+          const open = async (tab) => { await p2.goto(`${hub.base}/finance/${tab}?ws=sample`, { waitUntil: 'networkidle0' }); await p2.waitForSelector('label.inline select'); };
+          try {
+            await open('receipts');
+            eq(await year(), receipts, `${today} 영수증 연도`);
+            await open('report');
+            eq(await year(), '2027', `${today} 보고서 연도`);
+            await p2.select('label.inline select', '2026');
+            await p2.evaluate(() => [...document.querySelectorAll('.tabs button')].find((b) => b.innerText.includes('영수증')).click());
+            eq(await year(), '2026', `${today} 직접 고른 연도`);
+            eq(errs, [], '화면 오류');
+          } finally { await p2.close(); }
+        }
+      }],
       ['화면 폭: 내용이 적은 화면(기록 없는 달 장부)도 본문이 오른쪽 화면 폭을 다 쓴다 (가운데 좁게 줄지 않음)', async () => {
         await go('/finance/ledger?ws=sample');
         for (let i = 0; i < 24 && !(await page.evaluate(() => document.body.innerText.includes('이 달에는 기록이 없습니다'))); i++) {
@@ -324,10 +376,15 @@ export async function runUi() {
           await waitText('넣었습니다');
           const t = (await hub.get('/api/ws/sample/finance')).data.tx.find((x) => x.name === '동명시험성도');
           eq(t?.memberId, b.id, '고른 분(2구역)과 이어진 기록');
-          if (t) await hub.del(`/api/ws/sample/finance/tx/${t.id}`);
           await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('fin-entry-draft:')) localStorage.setItem(k, '[]'); });
+          // 영수증 표는 그해 헌금 기록이 있어야 나온다 → 지우기 전에, 방금 넣은 기록의 연도를 골라서 본다
+          // (입력 날짜 기본값은 지난 주일이라 1월 초에는 작년이고, 영수증 화면은 올해를 먼저 보여 준다)
           await go('/finance/receipts?ws=sample');
+          await waitText('헌금자');
+          await page.evaluate((y) => { const s = [...document.querySelectorAll('select')].find((x) => [...x.options].some((o) => o.value === y)); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, y); s.dispatchEvent(new Event('change', { bubbles: true })); }, t.date.slice(0, 4));
           await waitText('발급 번호');
+          await waitText('동명시험성도');
+          if (t) await hub.del(`/api/ws/sample/finance/tx/${t.id}`);
         } finally { await hub.del(`/api/ws/sample/members/${a.id}`); await hub.del(`/api/ws/sample/members/${b.id}`); }
         noErrors('동명이인 고르기');
       }],

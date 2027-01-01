@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { startHub, runChecks, eq, ok, has, expectStatus, fakeServer, fakeMusicSheet, json, tmpDir, sleep } from './lib.mjs';
+import { startHub, fakeCli, runChecks, eq, ok, has, expectStatus, fakeServer, fakeMusicSheet, json, tmpDir, sleep } from './lib.mjs';
 
 const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
 const R = '/api/ws/real', S = '/api/ws/sample';
@@ -570,7 +570,7 @@ export async function runApi() {
         expectStatus(await rf('/api/ws/real/people', { cookie: c }), 200, '성도 권한이 있으면 성도 명부 (잠금 암호 없이)');
         const nf = await rf('/api/ws/real/finance', { cookie: c });
         eq(nf.status, 403, '재정 권한이 없으면 막힘'); has(nf.data.error, '권한', '권한 안내');
-        for (const p of ['/api/update', '/api/backup', '/api/remote/settings', '/api/ai', '/api/ws/sample', '/api/ws/real/lock']) eq((await rf(p, { cookie: c })).status, 403, `교회 PC에서만: ${p}`);
+        for (const p of ['/api/update', '/api/backup', '/api/remote/settings', '/api/ai', '/api/ai/connect', '/api/ws/sample', '/api/ws/real/lock']) eq((await rf(p, { cookie: c })).status, 403, `교회 PC에서만: ${p}`);
         expectStatus(await rf('/api/ws/real/church', { method: 'PUT', body: { name: '바꾸기' }, cookie: c }), 403, '교회 정보 바꾸기');
         // 다른 사이트·다른 주소로 온 요청
         eq((await rf('/api/ws/real', { cookie: c, headers: { Origin: 'https://evil.example' } })).status, 403, '다른 사이트 Origin');
@@ -915,6 +915,12 @@ export async function runApi() {
         eq([okd.status, okd.data?.gemini?.loggedIn], [200, true], '잠금을 푼 쪽지로는 키를 넣을 수 있음');
         eq((await fx('PUT', '/api/ai/gemini-key', { key: '' }, ctx.lockCookie)).status, 200, '잠금을 푼 쪽지로 키 지우기');
       }],
+      ['잠금 중 구독 연결: 잠금 암호 없이는 연결을 시작하거나 코드를 넣거나 취소할 수 없다', async () => {
+        const { fx } = ctx;
+        eq((await fx('POST', '/api/ai/connect', { provider: 'claude' })).status, 423, '시작');
+        eq((await fx('POST', '/api/ai/connect/code', { code: 'abcd' })).status, 423, '코드');
+        eq((await fx('DELETE', '/api/ai/connect')).status, 423, '취소');
+      }],
       ['잠금: 5번 틀리면 기다려야 하고, 그동안은 설정 바꾸기·끄기도 막힌다 (암호 맞히기 막기)', async () => {
         const { fx } = ctx;
         for (let i = 0; i < 5; i++) await fx('POST', `${R}/lock/unlock`, { pin: '0000' });
@@ -968,6 +974,39 @@ export async function runApi() {
         ok(!(await get(`${S}/admin`)).data.minutes.some((m) => m.title === '예제 녹취'), '예제에서 만든 회의록은 사라짐');
         eq((await get(R)).data.church.name, '시험교회', '실제 자료 교회 이름');
         expectStatus(await post(`${R}/reset`, {}), 400, '실제 자료는 되돌리기 거절');
+      }],
+      ['구독 연결: Claude Code가 없으면 설치한 뒤 로그인하고, 코드를 넣어 연결된다. 두 번 겹쳐 시작하지 못하고, 틀린 코드는 실패로 알리며, 취소하면 멈춘다', async () => {
+        const cli = fakeCli();
+        const h = await startHub({ name: 'api-connect', env: cli.env });
+        const view = async () => (await h.get('/api/ai/connect')).data;
+        const until = (fn) => waitFor(async () => { const v = await view(); return fn(v) ? v : null; });
+        try {
+          eq(expectStatus(await h.get('/api/ai?refresh'), 200, '처음 상태').claude, { installed: false, loggedIn: false }, '설치 전');
+          expectStatus(await h.post('/api/ai/connect', { provider: 'rm -rf' }), 400, '모르는 종류 거절');
+          expectStatus(await h.post('/api/ai/connect', { provider: 'claude' }), 200, '시작');
+          let v = await until((x) => x.phase === 'waiting' && x.url);
+          eq(v.url, 'https://claude.ai/oauth/authorize?test=1', '로그인 주소');
+          expectStatus(await h.post('/api/ai/connect', { provider: 'codex' }), 409, '겹쳐 시작 거절');
+          expectStatus(await h.post('/api/ai/connect/code', { code: 'x; 다른 명령' }), 400, '코드 모양이 아니면 거절');
+          expectStatus(await h.post('/api/ai/connect/code', { code: 'wrong-code' }), 200, '틀린 코드');
+          v = await until((x) => x.phase === 'error');
+          has(v.error, '로그인되지 않았습니다', '실패 안내');
+          expectStatus(await h.post('/api/ai/connect', { provider: 'claude' }), 200, '다시 시작');
+          await until((x) => x.phase === 'waiting' && x.url);
+          expectStatus(await h.post('/api/ai/connect/code', { code: 'good-code' }), 200, '맞는 코드');
+          await until((x) => x.phase === 'done');
+          eq((await h.get('/api/ai')).data.claude.loggedIn, true, '연결됨');
+          expectStatus(await h.post('/api/ai/connect', { provider: 'codex' }), 200, 'ChatGPT 시작');
+          v = await until((x) => x.url);
+          eq(v.url, 'https://auth.openai.com/oauth/authorize?test=1', '허용한 곳의 주소만 보여 줌');
+          eq((await h.del('/api/ai/connect')).data.phase, 'cancelled', '취소');
+          eq((await h.get('/api/ai?refresh')).data.codex.loggedIn, false, '취소하면 연결 안 됨');
+        } finally { await h.stop(); cli.cleanup(); }
+      }],
+      ['구독 연결: 점검·시험 서버처럼 구독 AI를 끈 곳에서는 연결 프로그램을 실행하지 않는다', async () => {
+        const h = await startHub({ name: 'api-connect-off' });   // 앞의 잠금 점검과 섞이지 않게 새 서버
+        try { has(expectStatus(await h.post('/api/ai/connect', { provider: 'claude' }), 409, '거절').error, '쓰지 않습니다', '안내'); }
+        finally { await h.stop(); }
       }],
       ['제미나이 연결: API 키를 넣으면(PraiseFlow 설정과 함께, 키 값은 돌려주지 않음) 설교 후 자료를 제미나이로 만들고, 사용 한도에 걸리면 알아듣게 알린다', async () => {
         const cfg = path.join(hub.dataDir, 'praiseflow-config.json');
