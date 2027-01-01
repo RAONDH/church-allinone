@@ -16,6 +16,12 @@ export const freePort = () => new Promise((ok) => {
 });
 export const tmpDir = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `allinone-harness-${name}-`));
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// 시험용 임시 폴더 지우기. 윈도우에서는 방금 끈 프로그램이나 열린 창이 폴더를 잠깐 붙잡아 EPERM 이 날 수 있어,
+// 몇 번 다시 해 보고 그래도 안 되면 알리기만 한다 (뒷정리 때문에 통과한 시험이 실패로 바뀌지 않게)
+export function removeTmp(dir, rm = fs.rmSync) {
+  try { rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }); return true; }
+  catch (e) { console.warn(`  ! 임시 폴더를 지우지 못함 (${e.code || e.message}): ${dir}`); return false; }
+}
 
 /** 값 비교: 다르면 무엇이 어떻게 다른지 */
 const show = (v) => { const s = JSON.stringify(v); return s === undefined ? String(v) : s.length > 300 ? `${s.slice(0, 300)}…` : s; };

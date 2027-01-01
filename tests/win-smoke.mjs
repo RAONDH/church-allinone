@@ -8,7 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
-import { runChecks, ok, eq, HUB, sleep } from './harness/lib.mjs';
+import { runChecks, ok, eq, HUB, sleep, removeTmp } from './harness/lib.mjs';
 
 if (process.platform !== 'win32') { console.log('윈도우가 아니어서 윈도우 실행 시험을 건너뜁니다.'); process.exit(0); }
 
@@ -124,7 +124,7 @@ const results = await runChecks('윈도우 묶음 실행 시험', [
   }],
 ]);
 
-fs.rmSync(tmp, { recursive: true, force: true });
 const failed = results.filter((r) => !r.ok).length;
 console.log(`\n${failed ? '✗' : '✓'} 윈도우 실행 시험 ${results.length - failed}/${results.length} 통과`);
+removeTmp(tmp);
 process.exit(failed ? 1 : 0);
